@@ -2,25 +2,27 @@
  * Omnium Geometry Visualizer - Main Application
  */
 
+const COLORS = {
+    bikeA: '#2563eb', // Blue
+    bikeB: '#dc2626'  // Red
+};
+
 class OmniumVisualizer {
     constructor() {
         this.renderer = new BikeRenderer(document.getElementById('bikeCanvas'), {
             scale: 0.45,
             groundY: 500,
-            offsetX: 300
+            offsetX: 280
         });
 
         this.state = {
-            showCargo: true,
-            showMinimax: true,
-            cargoSize: 'M',
-            minimaxSize: 'M',
+            bikeA: { model: 'minimax', size: 'M', show: true },
+            bikeB: { model: 'minimax', size: 'S', show: true },
             rearTyreSize: 55,
             frontTyreSize: 55,
             crankLength: 170,
             riderInseam: 820,
-            showMeasurements: true,
-            alignMode: 'bb'
+            showMeasurements: true
         };
 
         this.init();
@@ -32,57 +34,44 @@ class OmniumVisualizer {
     }
 
     bindEvents() {
-        // Model toggles
-        document.getElementById('showCargo').addEventListener('change', (e) => {
-            this.state.showCargo = e.target.checked;
+        // Bike A controls
+        document.getElementById('bikeAModel').addEventListener('change', (e) => {
+            this.state.bikeA.model = e.target.value;
+            this.update();
+        });
+        document.getElementById('bikeASize').addEventListener('change', (e) => {
+            this.state.bikeA.size = e.target.value;
+            this.update();
+        });
+        document.getElementById('showBikeA').addEventListener('change', (e) => {
+            this.state.bikeA.show = e.target.checked;
             this.update();
         });
 
-        document.getElementById('showMinimax').addEventListener('change', (e) => {
-            this.state.showMinimax = e.target.checked;
+        // Bike B controls
+        document.getElementById('bikeBModel').addEventListener('change', (e) => {
+            this.state.bikeB.model = e.target.value;
             this.update();
         });
-
-        // Size selectors
-        document.getElementById('cargoSize').addEventListener('change', (e) => {
-            this.state.cargoSize = e.target.value;
+        document.getElementById('bikeBSize').addEventListener('change', (e) => {
+            this.state.bikeB.size = e.target.value;
             this.update();
         });
-
-        document.getElementById('minimaxSize').addEventListener('change', (e) => {
-            this.state.minimaxSize = e.target.value;
+        document.getElementById('showBikeB').addEventListener('change', (e) => {
+            this.state.bikeB.show = e.target.checked;
             this.update();
         });
 
         // Component inputs
-        document.getElementById('rearTyreSize').addEventListener('input', (e) => {
-            this.state.rearTyreSize = parseInt(e.target.value) || 55;
-            this.update();
-        });
-
-        document.getElementById('frontTyreSize').addEventListener('input', (e) => {
-            this.state.frontTyreSize = parseInt(e.target.value) || 55;
-            this.update();
-        });
-
-        document.getElementById('crankLength').addEventListener('input', (e) => {
-            this.state.crankLength = parseFloat(e.target.value) || 170;
-            this.update();
-        });
-
-        document.getElementById('riderInseam').addEventListener('input', (e) => {
-            this.state.riderInseam = parseInt(e.target.value) || 820;
-            this.update();
+        const componentInputs = ['rearTyreSize', 'frontTyreSize', 'crankLength', 'riderInseam'];
+        componentInputs.forEach(id => {
+            document.getElementById(id).addEventListener('input', (e) => {
+                this.state[id] = parseFloat(e.target.value) || this.state[id];
+                this.update();
+            });
         });
 
         // View controls
-        document.getElementById('resetView').addEventListener('click', () => {
-            this.state.alignMode = 'bb';
-            this.renderer.setAlignMode('bb');
-            this.update();
-            this.updateAlignButtons();
-        });
-
         document.getElementById('toggleMeasurements').addEventListener('click', (e) => {
             this.state.showMeasurements = !this.state.showMeasurements;
             e.target.classList.toggle('active', this.state.showMeasurements);
@@ -90,88 +79,111 @@ class OmniumVisualizer {
             this.update();
         });
 
-        document.getElementById('alignBB').addEventListener('click', () => {
-            this.state.alignMode = 'bb';
-            this.renderer.setAlignMode('bb');
-            this.update();
-            this.updateAlignButtons();
-        });
-
-        document.getElementById('alignFront').addEventListener('click', () => {
-            this.state.alignMode = 'front';
-            this.renderer.setAlignMode('front');
-            this.update();
-            this.updateAlignButtons();
+        document.getElementById('swapBikes').addEventListener('click', () => {
+            this.swapBikes();
         });
     }
 
-    updateAlignButtons() {
-        document.getElementById('alignBB').classList.toggle('active', this.state.alignMode === 'bb');
-        document.getElementById('alignFront').classList.toggle('active', this.state.alignMode === 'front');
+    swapBikes() {
+        // Swap bike configurations
+        const tempModel = this.state.bikeA.model;
+        const tempSize = this.state.bikeA.size;
+        const tempShow = this.state.bikeA.show;
+
+        this.state.bikeA.model = this.state.bikeB.model;
+        this.state.bikeA.size = this.state.bikeB.size;
+        this.state.bikeA.show = this.state.bikeB.show;
+
+        this.state.bikeB.model = tempModel;
+        this.state.bikeB.size = tempSize;
+        this.state.bikeB.show = tempShow;
+
+        // Update UI
+        document.getElementById('bikeAModel').value = this.state.bikeA.model;
+        document.getElementById('bikeASize').value = this.state.bikeA.size;
+        document.getElementById('showBikeA').checked = this.state.bikeA.show;
+
+        document.getElementById('bikeBModel').value = this.state.bikeB.model;
+        document.getElementById('bikeBSize').value = this.state.bikeB.size;
+        document.getElementById('showBikeB').checked = this.state.bikeB.show;
+
+        this.update();
+    }
+
+    getModelName(model) {
+        return model === 'cargo' ? 'Cargo' : 'Mini-Max';
+    }
+
+    getBikeLabel(bike, prefix) {
+        return `${prefix}) ${this.getModelName(bike.model)} ${bike.size}`;
     }
 
     update() {
-        // Calculate geometry for both models
-        const cargoGeometry = calculateDynamicGeometry(
-            'cargo',
-            this.state.cargoSize,
+        // Calculate geometry for both bikes
+        const geoA = calculateDynamicGeometry(
+            this.state.bikeA.model,
+            this.state.bikeA.size,
             this.state.rearTyreSize,
             this.state.frontTyreSize,
             this.state.crankLength
         );
 
-        const minimaxGeometry = calculateDynamicGeometry(
-            'minimax',
-            this.state.minimaxSize,
+        const geoB = calculateDynamicGeometry(
+            this.state.bikeB.model,
+            this.state.bikeB.size,
             this.state.rearTyreSize,
             this.state.frontTyreSize,
             this.state.crankLength
         );
 
-        // Clear and render bikes
-        this.renderer.clearGroup('cargoGroup');
-        this.renderer.clearGroup('minimaxGroup');
-
-        // Calculate offsets for alignment
-        let cargoOffset = 0;
-        let minimaxOffset = 0;
-
-        if (this.state.showCargo && this.state.showMinimax) {
-            if (this.state.alignMode === 'front') {
-                // Align at front wheel - offset based on wheelbase difference
-                const wheelbaseDiff = cargoGeometry.wheelbase - minimaxGeometry.wheelbase;
-                minimaxOffset = wheelbaseDiff * this.renderer.scale;
-            }
-            // For 'bb' alignment, both offsets stay at 0
-        }
+        // Clear SVG groups
+        this.renderer.clearGroup('bikeAGroup');
+        this.renderer.clearGroup('bikeBGroup');
 
         // Render bikes
-        if (this.state.showCargo) {
-            this.renderer.renderBike('cargoGroup', cargoGeometry, 'cargo',
-                                     GEOMETRY_DATA.cargo, cargoOffset);
+        if (this.state.bikeA.show) {
+            const labelA = this.getBikeLabel(this.state.bikeA, 'A');
+            this.renderer.renderBike(
+                'bikeAGroup',
+                geoA,
+                this.state.bikeA.model,
+                GEOMETRY_DATA[this.state.bikeA.model],
+                COLORS.bikeA,
+                labelA,
+                0
+            );
         }
 
-        if (this.state.showMinimax) {
-            this.renderer.renderBike('minimaxGroup', minimaxGeometry, 'minimax',
-                                     GEOMETRY_DATA.minimax, minimaxOffset);
+        if (this.state.bikeB.show) {
+            const labelB = this.getBikeLabel(this.state.bikeB, 'B');
+            this.renderer.renderBike(
+                'bikeBGroup',
+                geoB,
+                this.state.bikeB.model,
+                GEOMETRY_DATA[this.state.bikeB.model],
+                COLORS.bikeB,
+                labelB,
+                0
+            );
         }
 
         // Update data panels
-        this.updateDataPanel('cargo', cargoGeometry);
-        this.updateDataPanel('minimax', minimaxGeometry);
-        this.updateComparison(cargoGeometry, minimaxGeometry);
+        this.updateDataPanel('bikeA', geoA, this.state.bikeA);
+        this.updateDataPanel('bikeB', geoB, this.state.bikeB);
+        this.updateComparison(geoA, geoB);
 
-        // Update size labels
-        document.getElementById('cargoSizeLabel').textContent = this.state.cargoSize;
-        document.getElementById('minimaxSizeLabel').textContent = this.state.minimaxSize;
+        // Update labels
+        document.getElementById('bikeALabel').textContent =
+            `${this.getModelName(this.state.bikeA.model)} ${this.state.bikeA.size}`;
+        document.getElementById('bikeBLabel').textContent =
+            `${this.getModelName(this.state.bikeB.model)} ${this.state.bikeB.size}`;
     }
 
-    updateDataPanel(model, geometry) {
-        const geometryTable = document.getElementById(`${model}Geometry`);
-        const clearanceInfo = document.getElementById(`${model}Clearance`);
+    updateDataPanel(bikeId, geometry, bikeConfig) {
+        const geoTable = document.getElementById(`${bikeId}Geometry`);
+        const clearanceDiv = document.getElementById(`${bikeId}Clearance`);
 
-        // Geometry measurements
-        geometryTable.innerHTML = `
+        geoTable.innerHTML = `
             <div class="row"><span class="label">Stack</span><span class="value">${Math.round(geometry.adjustedStack)} mm</span></div>
             <div class="row"><span class="label">Reach</span><span class="value">${geometry.reach} mm</span></div>
             <div class="row"><span class="label">Top Tube (eff)</span><span class="value">${geometry.topTubeEffective} mm</span></div>
@@ -181,21 +193,19 @@ class OmniumVisualizer {
             <div class="row"><span class="label">Seat Angle</span><span class="value">${geometry.seatTubeAngle}°</span></div>
             <div class="row"><span class="label">Chainstay</span><span class="value">${geometry.chainstay} mm</span></div>
             <div class="row"><span class="label">Wheelbase</span><span class="value">${geometry.wheelbase} mm</span></div>
-            <div class="row"><span class="label">BB Drop</span><span class="value">${geometry.bbDrop} mm</span></div>
         `;
 
-        // Clearance information
         const standoverCheck = checkStandoverClearance(geometry.adjustedStandover, this.state.riderInseam);
         const pedalCheck = checkPedalClearance(geometry.pedalClearance);
 
-        clearanceInfo.innerHTML = `
-            <h4>Clearances (with current settings)</h4>
+        clearanceDiv.innerHTML = `
+            <h4>Clearances</h4>
             <div class="clearance-item">
                 <span class="label">BB Height</span>
                 <span class="value">${Math.round(geometry.adjustedBBHeight)} mm</span>
             </div>
             <div class="clearance-item">
-                <span class="label">Standover Height</span>
+                <span class="label">Standover</span>
                 <span class="value">${Math.round(geometry.adjustedStandover)} mm</span>
             </div>
             <div class="clearance-item">
@@ -210,81 +220,71 @@ class OmniumVisualizer {
                 <span class="label">Max Lean Angle</span>
                 <span class="value ${geometry.maxLeanAngle > 30 ? 'good' : geometry.maxLeanAngle > 20 ? 'warning' : 'danger'}">${geometry.maxLeanAngle.toFixed(1)}°</span>
             </div>
-            ${geometry.heightChangeFromStock !== 0 ? `
-            <div class="clearance-item">
-                <span class="label">Height vs Stock</span>
-                <span class="value">${geometry.heightChangeFromStock > 0 ? '+' : ''}${Math.round(geometry.heightChangeFromStock)} mm</span>
-            </div>
-            ` : ''}
         `;
     }
 
-    updateComparison(cargoGeo, minimaxGeo) {
-        const comparisonTable = document.getElementById('comparisonTable');
+    updateComparison(geoA, geoB) {
+        const table = document.getElementById('comparisonTable');
 
-        if (!this.state.showCargo || !this.state.showMinimax) {
-            comparisonTable.innerHTML = '<p style="color: #666; text-align: center; padding: 20px;">Enable both models to compare</p>';
+        if (!this.state.bikeA.show || !this.state.bikeB.show) {
+            table.innerHTML = '<p style="color: #94a3b8; text-align: center; padding: 20px; font-size: 0.85rem;">Show both bikes to compare</p>';
             return;
         }
 
-        const diff = (a, b) => {
-            const d = a - b;
-            if (Math.abs(d) < 0.5) return '<span class="diff">—</span>';
-            const cls = d > 0 ? 'positive' : 'negative';
-            return `<span class="diff ${cls}">${d > 0 ? '+' : ''}${Math.round(d)}</span>`;
+        const formatDiff = (valB, valA) => {
+            const diff = valB - valA;
+            if (Math.abs(diff) < 0.5) return '<span class="diff neutral">—</span>';
+            const sign = diff > 0 ? '+' : '';
+            const cls = diff > 0 ? 'positive' : 'negative';
+            return `<span class="diff ${cls}">${sign}${Math.round(diff)}</span>`;
         };
 
-        comparisonTable.innerHTML = `
+        table.innerHTML = `
             <div class="row header">
-                <span>Measurement</span>
-                <span style="color: var(--cargo-color)">Cargo ${this.state.cargoSize}</span>
-                <span style="color: var(--minimax-color)">Mini-Max ${this.state.minimaxSize}</span>
+                <span>Metric</span>
+                <span>B value</span>
+                <span>Diff</span>
             </div>
             <div class="row">
-                <span>Stack</span>
-                <span>${Math.round(cargoGeo.adjustedStack)} mm</span>
-                <span>${Math.round(minimaxGeo.adjustedStack)} mm ${diff(minimaxGeo.adjustedStack, cargoGeo.adjustedStack)}</span>
+                <span class="metric">Stack</span>
+                <span class="value">${Math.round(geoB.adjustedStack)}</span>
+                ${formatDiff(geoB.adjustedStack, geoA.adjustedStack)}
             </div>
             <div class="row">
-                <span>Reach</span>
-                <span>${cargoGeo.reach} mm</span>
-                <span>${minimaxGeo.reach} mm ${diff(minimaxGeo.reach, cargoGeo.reach)}</span>
+                <span class="metric">Reach</span>
+                <span class="value">${geoB.reach}</span>
+                ${formatDiff(geoB.reach, geoA.reach)}
             </div>
             <div class="row">
-                <span>Top Tube</span>
-                <span>${cargoGeo.topTubeEffective} mm</span>
-                <span>${minimaxGeo.topTubeEffective} mm ${diff(minimaxGeo.topTubeEffective, cargoGeo.topTubeEffective)}</span>
+                <span class="metric">Top Tube</span>
+                <span class="value">${geoB.topTubeEffective}</span>
+                ${formatDiff(geoB.topTubeEffective, geoA.topTubeEffective)}
             </div>
             <div class="row">
-                <span>Wheelbase</span>
-                <span>${cargoGeo.wheelbase} mm</span>
-                <span>${minimaxGeo.wheelbase} mm ${diff(minimaxGeo.wheelbase, cargoGeo.wheelbase)}</span>
+                <span class="metric">Wheelbase</span>
+                <span class="value">${geoB.wheelbase}</span>
+                ${formatDiff(geoB.wheelbase, geoA.wheelbase)}
             </div>
             <div class="row">
-                <span>BB Height</span>
-                <span>${Math.round(cargoGeo.adjustedBBHeight)} mm</span>
-                <span>${Math.round(minimaxGeo.adjustedBBHeight)} mm ${diff(minimaxGeo.adjustedBBHeight, cargoGeo.adjustedBBHeight)}</span>
+                <span class="metric">BB Height</span>
+                <span class="value">${Math.round(geoB.adjustedBBHeight)}</span>
+                ${formatDiff(geoB.adjustedBBHeight, geoA.adjustedBBHeight)}
             </div>
             <div class="row">
-                <span>Standover</span>
-                <span>${Math.round(cargoGeo.adjustedStandover)} mm</span>
-                <span>${Math.round(minimaxGeo.adjustedStandover)} mm ${diff(minimaxGeo.adjustedStandover, cargoGeo.adjustedStandover)}</span>
+                <span class="metric">Standover</span>
+                <span class="value">${Math.round(geoB.adjustedStandover)}</span>
+                ${formatDiff(geoB.adjustedStandover, geoA.adjustedStandover)}
             </div>
             <div class="row">
-                <span>Pedal Clear.</span>
-                <span>${Math.round(cargoGeo.pedalClearance)} mm</span>
-                <span>${Math.round(minimaxGeo.pedalClearance)} mm ${diff(minimaxGeo.pedalClearance, cargoGeo.pedalClearance)}</span>
-            </div>
-            <div class="row">
-                <span>Max Lean</span>
-                <span>${cargoGeo.maxLeanAngle.toFixed(1)}°</span>
-                <span>${minimaxGeo.maxLeanAngle.toFixed(1)}° ${diff(minimaxGeo.maxLeanAngle, cargoGeo.maxLeanAngle)}</span>
+                <span class="metric">Pedal Clear.</span>
+                <span class="value">${Math.round(geoB.pedalClearance)}</span>
+                ${formatDiff(geoB.pedalClearance, geoA.pedalClearance)}
             </div>
         `;
     }
 }
 
-// Initialize the application when DOM is loaded
+// Initialize when DOM is ready
 document.addEventListener('DOMContentLoaded', () => {
     window.app = new OmniumVisualizer();
 });

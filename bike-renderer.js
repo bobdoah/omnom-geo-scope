@@ -1,35 +1,25 @@
 /**
  * Bike Geometry SVG Renderer
- * Renders scaled bike profiles based on geometry data
+ * Renders accurate cargo bike profiles based on geometry data
  */
 
 class BikeRenderer {
     constructor(svgElement, options = {}) {
         this.svg = svgElement;
-        this.scale = options.scale || 0.5; // mm to pixels
+        this.scale = options.scale || 0.5;
         this.groundY = options.groundY || 500;
         this.offsetX = options.offsetX || 200;
         this.showMeasurements = true;
-        this.alignMode = 'bb'; // 'bb' or 'front'
     }
 
-    /**
-     * Convert mm to scaled pixels
-     */
     toPixels(mm) {
         return mm * this.scale;
     }
 
-    /**
-     * Convert angle from horizontal to SVG coordinate system
-     */
-    angleToRadians(degrees) {
+    degToRad(degrees) {
         return degrees * Math.PI / 180;
     }
 
-    /**
-     * Clear a specific group
-     */
     clearGroup(groupId) {
         const group = document.getElementById(groupId);
         if (group) {
@@ -38,117 +28,129 @@ class BikeRenderer {
     }
 
     /**
-     * Render a bike profile
+     * Calculate all key frame points from geometry
+     * Uses BB as the origin, then calculates everything relative to it
      */
-    renderBike(groupId, geometry, model, modelData, offsetX = 0) {
-        const group = document.getElementById(groupId);
-        if (!group) return;
-
-        group.innerHTML = '';
-
-        const colorClass = model === 'cargo' ? 'cargo' : 'minimax';
-
-        // Calculate key points
-        // BB (Bottom Bracket) is our reference point
+    calculateFramePoints(geometry, modelData, offsetX = 0) {
+        // BB (Bottom Bracket) is at origin, adjusted for ground
         const bbX = this.offsetX + offsetX;
         const bbY = this.groundY - this.toPixels(geometry.adjustedBBHeight);
 
-        // Rear wheel center
-        const rearWheelX = bbX - this.toPixels(Math.sqrt(
-            Math.pow(geometry.chainstay, 2) -
-            Math.pow(geometry.bbDrop, 2)
-        ));
-        const rearWheelY = this.groundY - this.toPixels(geometry.rearTyreRadius);
+        // Rear wheel: positioned using chainstay length
+        // The rear axle is at chainstay distance from BB, accounting for BB drop
+        const chainstayHorizontal = Math.sqrt(
+            Math.pow(geometry.chainstay, 2) - Math.pow(geometry.bbDrop, 2)
+        );
+        const rearAxleX = bbX - this.toPixels(chainstayHorizontal);
+        const rearAxleY = this.groundY - this.toPixels(geometry.rearTyreRadius);
 
-        // Head tube bottom (using stack/reach from BB)
-        const htBottomX = bbX + this.toPixels(geometry.reach);
-        const htBottomY = bbY - this.toPixels(geometry.stack - geometry.bbHeight + geometry.adjustedBBHeight);
+        // Seat tube top: from BB going up at seat tube angle
+        const stAngle = this.degToRad(geometry.seatTubeAngle);
+        const seatTopX = bbX - this.toPixels(geometry.seatTube) * Math.cos(stAngle);
+        const seatTopY = bbY - this.toPixels(geometry.seatTube) * Math.sin(stAngle);
 
-        // Actually, let's calculate head tube position from stack and reach
-        // Stack is vertical distance from BB to top of head tube
-        // Reach is horizontal distance from BB to top of head tube
+        // Head tube top: defined by stack and reach from BB
+        // Stack = vertical distance from BB center to top of head tube
+        // Reach = horizontal distance from BB center to top of head tube
         const htTopX = bbX + this.toPixels(geometry.reach);
-        const htTopY = this.groundY - this.toPixels(geometry.adjustedBBHeight) -
-                       this.toPixels(geometry.adjustedStack);
+        const htTopY = this.groundY - this.toPixels(geometry.adjustedBBHeight + geometry.adjustedStack);
 
-        // Head tube bottom (using head tube length and angle)
-        const htAngleRad = this.angleToRadians(geometry.headTubeAngle);
-        const htLength = this.toPixels(geometry.headTubeLength);
-        const htBottomXCalc = htTopX + htLength * Math.cos(Math.PI/2 - htAngleRad);
-        const htBottomYCalc = htTopY + htLength * Math.sin(Math.PI/2 - htAngleRad);
+        // Head tube bottom: from top, going down at head tube angle
+        const htAngle = this.degToRad(geometry.headTubeAngle);
+        const htBottomX = htTopX + this.toPixels(geometry.headTubeLength) * Math.cos(htAngle);
+        const htBottomY = htTopY + this.toPixels(geometry.headTubeLength) * Math.sin(htAngle);
 
-        // Front wheel center (from head tube bottom, along fork)
-        // Fork length approximation based on front wheel size and head tube angle
-        const forkLength = this.toPixels(geometry.frontTyreRadius / Math.sin(htAngleRad) +
-                          geometry.forkRake / Math.tan(htAngleRad));
-        const frontWheelX = htBottomXCalc + forkLength * Math.cos(Math.PI/2 - htAngleRad) +
-                           this.toPixels(geometry.forkRake);
-        const frontWheelY = this.groundY - this.toPixels(geometry.frontTyreRadius);
+        // Front wheel: fork extends from head tube bottom
+        // Fork length calculated to put wheel on ground
+        // The fork follows the head tube angle, then has rake (offset)
+        const forkLength = (geometry.frontTyreRadius - (geometry.adjustedBBHeight - geometry.adjustedStack + geometry.headTubeLength * Math.sin(htAngle))) / Math.sin(htAngle);
 
-        // Seat tube top (from BB, using seat tube angle and length)
-        const stAngleRad = this.angleToRadians(geometry.seatTubeAngle);
-        const stLength = this.toPixels(geometry.seatTube);
-        const seatTopX = bbX - stLength * Math.cos(Math.PI/2 - stAngleRad);
-        const seatTopY = bbY - stLength * Math.sin(Math.PI/2 - stAngleRad);
+        // Actually, let's calculate front axle position more directly:
+        // We know the front wheel must touch the ground at y = groundY - frontTyreRadius
+        // The fork follows the head tube angle from htBottom
+        const frontAxleY = this.groundY - this.toPixels(geometry.frontTyreRadius);
 
-        // Standover point (approximate - at middle of top tube)
-        const standoverX = (seatTopX + htTopX) / 2;
-        const standoverY = (seatTopY + htTopY) / 2;
+        // Calculate how far along the fork line we need to go to reach that Y
+        const forkDeltaY = frontAxleY - htBottomY;
+        const forkDeltaX = forkDeltaY / Math.tan(htAngle);
 
-        // Draw components
-        this.drawWheel(group, rearWheelX, rearWheelY,
-                       this.toPixels(modelData.rearWheel / 2),
-                       this.toPixels(geometry.rearTyreRadius),
-                       colorClass, 'rear');
+        // Add fork rake (offset perpendicular to the steering axis)
+        const rakeX = this.toPixels(geometry.forkRake) * Math.sin(htAngle);
+        const rakeY = -this.toPixels(geometry.forkRake) * Math.cos(htAngle);
 
-        this.drawWheel(group, frontWheelX, frontWheelY,
-                       this.toPixels(modelData.frontWheel / 2),
-                       this.toPixels(geometry.frontTyreRadius),
-                       colorClass, 'front');
+        const frontAxleX = htBottomX + forkDeltaX + rakeX;
 
-        // Draw frame
-        this.drawFrame(group, {
-            bb: { x: bbX, y: bbY },
-            rearWheel: { x: rearWheelX, y: rearWheelY },
-            seatTop: { x: seatTopX, y: seatTopY },
-            htTop: { x: htTopX, y: htTopY },
-            htBottom: { x: htBottomXCalc, y: htBottomYCalc },
-            frontWheel: { x: frontWheelX, y: frontWheelY }
-        }, colorClass, model);
+        // Fork crown (where fork meets head tube) - slightly below htBottom
+        const forkCrownX = htBottomX;
+        const forkCrownY = htBottomY;
 
-        // Draw cranks
-        this.drawCranks(group, bbX, bbY, this.toPixels(geometry.crankLength), colorClass);
-
-        // Draw measurements if enabled
-        if (this.showMeasurements) {
-            this.drawMeasurements(group, {
-                bb: { x: bbX, y: bbY },
-                standover: { x: standoverX, y: standoverY },
-                bbHeight: geometry.adjustedBBHeight,
-                standoverHeight: geometry.adjustedStandover,
-                pedalClearance: geometry.pedalClearance,
-                groundY: this.groundY
-            }, colorClass);
-        }
+        // Calculate effective top tube connection points
+        // Top tube typically connects at the top of the head tube
+        // and somewhere along the seat tube (not necessarily at the top)
+        const topTubeRearX = seatTopX + (bbX - seatTopX) * 0.05; // Slightly below seat top
+        const topTubeRearY = seatTopY + (bbY - seatTopY) * 0.05;
 
         return {
-            bbX, bbY,
-            frontWheelX, frontWheelY,
-            rearWheelX, rearWheelY
+            bb: { x: bbX, y: bbY },
+            rearAxle: { x: rearAxleX, y: rearAxleY },
+            seatTop: { x: seatTopX, y: seatTopY },
+            topTubeRear: { x: topTubeRearX, y: topTubeRearY },
+            htTop: { x: htTopX, y: htTopY },
+            htBottom: { x: htBottomX, y: htBottomY },
+            forkCrown: { x: forkCrownX, y: forkCrownY },
+            frontAxle: { x: frontAxleX, y: frontAxleY }
         };
     }
 
     /**
-     * Draw a wheel (rim + tyre)
+     * Render a complete bike
      */
-    drawWheel(group, cx, cy, rimRadius, tyreRadius, colorClass, wheelType) {
-        // Tyre
+    renderBike(groupId, geometry, model, modelData, color, label, offsetX = 0) {
+        const group = document.getElementById(groupId);
+        if (!group) return null;
+
+        group.innerHTML = '';
+
+        const points = this.calculateFramePoints(geometry, modelData, offsetX);
+
+        // Draw in order: wheels, frame, components, measurements
+        this.drawWheel(group, points.rearAxle.x, points.rearAxle.y,
+            this.toPixels(modelData.rearWheel / 2),
+            this.toPixels(geometry.rearTyreRadius),
+            color, '700c');
+
+        this.drawWheel(group, points.frontAxle.x, points.frontAxle.y,
+            this.toPixels(modelData.frontWheel / 2),
+            this.toPixels(geometry.frontTyreRadius),
+            color, '20"');
+
+        this.drawCargoFrame(group, points, color, model);
+        this.drawCranks(group, points.bb.x, points.bb.y,
+            this.toPixels(geometry.crankLength), color);
+
+        if (this.showMeasurements) {
+            this.drawMeasurements(group, points, geometry, color, label);
+        }
+
+        // Draw label
+        this.drawLabel(group, points.bb.x, this.groundY + 20, label, color);
+
+        return points;
+    }
+
+    /**
+     * Draw a wheel with rim, tyre, hub, and spokes
+     */
+    drawWheel(group, cx, cy, rimRadius, tyreRadius, color, sizeLabel) {
+        // Tyre (outer)
         const tyre = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
         tyre.setAttribute('cx', cx);
         tyre.setAttribute('cy', cy);
         tyre.setAttribute('r', tyreRadius);
-        tyre.setAttribute('class', `tyre ${colorClass}-wheel`);
-        tyre.setAttribute('stroke-opacity', '0.3');
+        tyre.setAttribute('fill', 'none');
+        tyre.setAttribute('stroke', color);
+        tyre.setAttribute('stroke-width', '3');
+        tyre.setAttribute('opacity', '0.3');
         group.appendChild(tyre);
 
         // Rim
@@ -156,191 +158,288 @@ class BikeRenderer {
         rim.setAttribute('cx', cx);
         rim.setAttribute('cy', cy);
         rim.setAttribute('r', rimRadius);
-        rim.setAttribute('class', `wheel ${colorClass}-wheel`);
+        rim.setAttribute('fill', 'none');
+        rim.setAttribute('stroke', color);
+        rim.setAttribute('stroke-width', '2');
         group.appendChild(rim);
 
         // Hub
         const hub = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
         hub.setAttribute('cx', cx);
         hub.setAttribute('cy', cy);
-        hub.setAttribute('r', 8);
-        hub.setAttribute('fill', colorClass === 'cargo' ? '#e74c3c' : '#3498db');
+        hub.setAttribute('r', 6);
+        hub.setAttribute('fill', color);
         hub.setAttribute('opacity', '0.7');
         group.appendChild(hub);
 
-        // Wheel size label
+        // Spokes (simplified - just 4)
+        for (let i = 0; i < 4; i++) {
+            const angle = (i * Math.PI / 2) + Math.PI / 4;
+            const spoke = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+            spoke.setAttribute('x1', cx + 6 * Math.cos(angle));
+            spoke.setAttribute('y1', cy + 6 * Math.sin(angle));
+            spoke.setAttribute('x2', cx + rimRadius * 0.95 * Math.cos(angle));
+            spoke.setAttribute('y2', cy + rimRadius * 0.95 * Math.sin(angle));
+            spoke.setAttribute('stroke', color);
+            spoke.setAttribute('stroke-width', '0.5');
+            spoke.setAttribute('opacity', '0.4');
+            group.appendChild(spoke);
+        }
+
+        // Size label
         const label = document.createElementNS('http://www.w3.org/2000/svg', 'text');
         label.setAttribute('x', cx);
-        label.setAttribute('y', cy + 4);
+        label.setAttribute('y', cy + 3);
         label.setAttribute('text-anchor', 'middle');
-        label.setAttribute('class', 'measurement-text');
-        label.setAttribute('font-size', '10');
-        label.setAttribute('fill', colorClass === 'cargo' ? '#e74c3c' : '#3498db');
-        label.textContent = wheelType === 'rear' ? '700c' : '20"';
+        label.setAttribute('font-size', '9');
+        label.setAttribute('fill', color);
+        label.setAttribute('font-weight', 'bold');
+        label.textContent = sizeLabel;
         group.appendChild(label);
     }
 
     /**
-     * Draw the frame
+     * Draw cargo bike frame
      */
-    drawFrame(group, points, colorClass, model) {
-        const { bb, rearWheel, seatTop, htTop, htBottom, frontWheel } = points;
+    drawCargoFrame(group, points, color, model) {
+        const { bb, rearAxle, seatTop, topTubeRear, htTop, htBottom, forkCrown, frontAxle } = points;
+        const strokeWidth = 3;
 
-        // Create frame path
-        const framePath = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        // Create all frame tubes as separate paths for clarity
 
-        // Chainstay (BB to rear dropout)
-        // Down tube (BB to head tube bottom)
-        // Seat tube (BB to seat top)
-        // Top tube (seat top to head tube top)
-        // Head tube (top to bottom)
-        // Fork (head tube bottom to front wheel)
+        // 1. Chainstays (BB to rear axle)
+        this.drawTube(group, bb.x, bb.y, rearAxle.x, rearAxle.y, color, strokeWidth);
 
-        const pathData = `
-            M ${bb.x} ${bb.y}
-            L ${rearWheel.x} ${rearWheel.y}
-            M ${bb.x} ${bb.y}
-            L ${seatTop.x} ${seatTop.y}
-            L ${htTop.x} ${htTop.y}
-            L ${htBottom.x} ${htBottom.y}
-            L ${bb.x} ${bb.y}
-            M ${htTop.x} ${htTop.y}
-            L ${htBottom.x} ${htBottom.y}
-            M ${htBottom.x} ${htBottom.y}
-            L ${frontWheel.x} ${frontWheel.y}
-        `;
+        // 2. Seat stays (seat tube area to rear axle)
+        // Connect from a point partway up the seat tube
+        const seatStayStartX = seatTop.x + (bb.x - seatTop.x) * 0.3;
+        const seatStayStartY = seatTop.y + (bb.y - seatTop.y) * 0.3;
+        this.drawTube(group, seatStayStartX, seatStayStartY, rearAxle.x, rearAxle.y, color, strokeWidth - 1);
 
-        framePath.setAttribute('d', pathData);
-        framePath.setAttribute('class', `bike-frame ${colorClass}-frame`);
-        group.appendChild(framePath);
+        // 3. Seat tube (BB to seat top)
+        this.drawTube(group, bb.x, bb.y, seatTop.x, seatTop.y, color, strokeWidth);
 
-        // Seatstay (seat top to rear wheel)
-        const seatstay = document.createElementNS('http://www.w3.org/2000/svg', 'line');
-        seatstay.setAttribute('x1', seatTop.x);
-        seatstay.setAttribute('y1', seatTop.y);
-        seatstay.setAttribute('x2', rearWheel.x);
-        seatstay.setAttribute('y2', rearWheel.y);
-        seatstay.setAttribute('class', `bike-frame ${colorClass}-frame`);
-        seatstay.setAttribute('stroke-width', '3');
-        group.appendChild(seatstay);
+        // 4. Down tube / backbone (BB to head tube bottom area)
+        // On cargo bikes, this is the main structural member
+        this.drawTube(group, bb.x, bb.y, htBottom.x, htBottom.y, color, strokeWidth + 1);
 
-        // Cargo platform (simplified representation)
-        if (model === 'cargo' || model === 'minimax') {
-            const platformWidth = model === 'cargo' ? 180 : 140;
-            const platformX = htBottom.x - this.toPixels(platformWidth / 2);
-            const platformY = htBottom.y - 20;
+        // 5. Top tube (seat area to head tube top)
+        this.drawTube(group, topTubeRear.x, topTubeRear.y, htTop.x, htTop.y, color, strokeWidth);
 
-            const platform = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
-            platform.setAttribute('x', platformX);
-            platform.setAttribute('y', platformY);
-            platform.setAttribute('width', this.toPixels(platformWidth));
-            platform.setAttribute('height', 15);
-            platform.setAttribute('fill', colorClass === 'cargo' ? '#e74c3c' : '#3498db');
-            platform.setAttribute('opacity', '0.3');
-            platform.setAttribute('rx', '3');
-            group.appendChild(platform);
-        }
+        // 6. Head tube
+        this.drawTube(group, htTop.x, htTop.y, htBottom.x, htBottom.y, color, strokeWidth + 2);
 
-        // BB circle
-        const bbCircle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
-        bbCircle.setAttribute('cx', bb.x);
-        bbCircle.setAttribute('cy', bb.y);
-        bbCircle.setAttribute('r', 12);
-        bbCircle.setAttribute('fill', colorClass === 'cargo' ? '#e74c3c' : '#3498db');
-        bbCircle.setAttribute('opacity', '0.8');
-        group.appendChild(bbCircle);
+        // 7. Fork (head tube bottom to front axle)
+        this.drawTube(group, forkCrown.x, forkCrown.y, frontAxle.x, frontAxle.y, color, strokeWidth);
 
-        // Seat post extension
-        const seatPost = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+        // 8. Cargo platform / rack (between head tube and front wheel)
+        this.drawCargoPlatform(group, htBottom, frontAxle, color, model);
+
+        // BB shell
+        const bbShell = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+        bbShell.setAttribute('cx', bb.x);
+        bbShell.setAttribute('cy', bb.y);
+        bbShell.setAttribute('r', 10);
+        bbShell.setAttribute('fill', color);
+        bbShell.setAttribute('opacity', '0.8');
+        group.appendChild(bbShell);
+
+        // Seat post
         const seatAngle = Math.atan2(bb.y - seatTop.y, bb.x - seatTop.x);
-        seatPost.setAttribute('x1', seatTop.x);
-        seatPost.setAttribute('y1', seatTop.y);
-        seatPost.setAttribute('x2', seatTop.x - 40 * Math.cos(seatAngle));
-        seatPost.setAttribute('y2', seatTop.y - 40 * Math.sin(seatAngle));
-        seatPost.setAttribute('stroke', colorClass === 'cargo' ? '#e74c3c' : '#3498db');
-        seatPost.setAttribute('stroke-width', '3');
-        seatPost.setAttribute('stroke-linecap', 'round');
-        group.appendChild(seatPost);
+        const seatPostEndX = seatTop.x - 35 * Math.cos(seatAngle);
+        const seatPostEndY = seatTop.y - 35 * Math.sin(seatAngle);
+        this.drawTube(group, seatTop.x, seatTop.y, seatPostEndX, seatPostEndY, color, 2);
 
-        // Handlebar (simplified)
-        const handlebar = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-        const hbPath = `M ${htTop.x - 15} ${htTop.y - 30}
-                        Q ${htTop.x} ${htTop.y - 45} ${htTop.x + 15} ${htTop.y - 30}`;
-        handlebar.setAttribute('d', hbPath);
-        handlebar.setAttribute('fill', 'none');
-        handlebar.setAttribute('stroke', colorClass === 'cargo' ? '#e74c3c' : '#3498db');
-        handlebar.setAttribute('stroke-width', '3');
-        handlebar.setAttribute('stroke-linecap', 'round');
-        group.appendChild(handlebar);
+        // Saddle (simplified)
+        const saddle = document.createElementNS('http://www.w3.org/2000/svg', 'ellipse');
+        saddle.setAttribute('cx', seatPostEndX);
+        saddle.setAttribute('cy', seatPostEndY - 5);
+        saddle.setAttribute('rx', 20);
+        saddle.setAttribute('ry', 6);
+        saddle.setAttribute('fill', color);
+        saddle.setAttribute('opacity', '0.5');
+        group.appendChild(saddle);
+
+        // Stem and handlebar
+        this.drawHandlebar(group, htTop, color);
     }
 
     /**
-     * Draw cranks
+     * Draw a frame tube
      */
-    drawCranks(group, bbX, bbY, crankLength, colorClass) {
-        const color = colorClass === 'cargo' ? '#c0392b' : '#2980b9';
+    drawTube(group, x1, y1, x2, y2, color, strokeWidth) {
+        const tube = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+        tube.setAttribute('x1', x1);
+        tube.setAttribute('y1', y1);
+        tube.setAttribute('x2', x2);
+        tube.setAttribute('y2', y2);
+        tube.setAttribute('stroke', color);
+        tube.setAttribute('stroke-width', strokeWidth);
+        tube.setAttribute('stroke-linecap', 'round');
+        group.appendChild(tube);
+    }
 
-        // Right crank (forward position, ~45 degrees)
-        const rightCrank = document.createElementNS('http://www.w3.org/2000/svg', 'line');
-        const rightAngle = Math.PI / 4; // 45 degrees forward
-        rightCrank.setAttribute('x1', bbX);
-        rightCrank.setAttribute('y1', bbY);
-        rightCrank.setAttribute('x2', bbX + crankLength * Math.cos(rightAngle));
-        rightCrank.setAttribute('y2', bbY + crankLength * Math.sin(rightAngle));
-        rightCrank.setAttribute('stroke', color);
-        rightCrank.setAttribute('stroke-width', '5');
-        rightCrank.setAttribute('stroke-linecap', 'round');
-        group.appendChild(rightCrank);
+    /**
+     * Draw cargo platform
+     */
+    drawCargoPlatform(group, htBottom, frontAxle, color, model) {
+        // Platform extends from near head tube toward front wheel
+        const platformLength = model === 'cargo' ? 120 : 90;
+        const platformHeight = 12;
 
-        // Pedal
-        const pedalRight = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
-        pedalRight.setAttribute('x', bbX + crankLength * Math.cos(rightAngle) - 15);
-        pedalRight.setAttribute('y', bbY + crankLength * Math.sin(rightAngle) - 5);
-        pedalRight.setAttribute('width', 30);
-        pedalRight.setAttribute('height', 10);
-        pedalRight.setAttribute('fill', color);
-        pedalRight.setAttribute('rx', '2');
-        group.appendChild(pedalRight);
+        // Position platform above the front wheel area
+        const platformY = htBottom.y - 15;
+        const platformStartX = htBottom.x + 10;
 
-        // Left crank (back position, ~225 degrees)
+        const platform = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+        platform.setAttribute('x', platformStartX);
+        platform.setAttribute('y', platformY);
+        platform.setAttribute('width', platformLength);
+        platform.setAttribute('height', platformHeight);
+        platform.setAttribute('fill', color);
+        platform.setAttribute('opacity', '0.25');
+        platform.setAttribute('rx', '3');
+        group.appendChild(platform);
+
+        // Platform support struts
+        const strutStartX = platformStartX + platformLength * 0.3;
+        const strutEndX = frontAxle.x - 10;
+        this.drawTube(group, strutStartX, platformY + platformHeight,
+            strutEndX, frontAxle.y - 15, color, 1.5);
+
+        const strutStartX2 = platformStartX + platformLength * 0.7;
+        this.drawTube(group, strutStartX2, platformY + platformHeight,
+            strutEndX + 15, frontAxle.y - 15, color, 1.5);
+    }
+
+    /**
+     * Draw handlebar
+     */
+    drawHandlebar(group, htTop, color) {
+        // Stem
+        const stemLength = 25;
+        const stemAngle = -0.3; // Slightly upward
+        const stemEndX = htTop.x + stemLength * Math.cos(stemAngle);
+        const stemEndY = htTop.y - 20 + stemLength * Math.sin(stemAngle);
+
+        this.drawTube(group, htTop.x, htTop.y - 20, stemEndX, stemEndY, color, 2);
+
+        // Handlebar (curved)
+        const hb = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        const hbPath = `M ${stemEndX - 25} ${stemEndY + 10}
+                        Q ${stemEndX} ${stemEndY - 15} ${stemEndX + 25} ${stemEndY + 10}`;
+        hb.setAttribute('d', hbPath);
+        hb.setAttribute('fill', 'none');
+        hb.setAttribute('stroke', color);
+        hb.setAttribute('stroke-width', '3');
+        hb.setAttribute('stroke-linecap', 'round');
+        group.appendChild(hb);
+    }
+
+    /**
+     * Draw cranks with pedals
+     */
+    drawCranks(group, bbX, bbY, crankLength, color) {
+        // Show crank at lowest position for ground clearance visualization
+        const crankAngle = Math.PI / 2; // Pointing straight down
+
+        // Right crank (down)
+        this.drawTube(group, bbX, bbY,
+            bbX + crankLength * Math.cos(crankAngle),
+            bbY + crankLength * Math.sin(crankAngle),
+            color, 4);
+
+        // Pedal at bottom
+        const pedalX = bbX + crankLength * Math.cos(crankAngle);
+        const pedalY = bbY + crankLength * Math.sin(crankAngle);
+
+        const pedal = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+        pedal.setAttribute('x', pedalX - 12);
+        pedal.setAttribute('y', pedalY - 4);
+        pedal.setAttribute('width', 24);
+        pedal.setAttribute('height', 8);
+        pedal.setAttribute('fill', color);
+        pedal.setAttribute('rx', '2');
+        group.appendChild(pedal);
+
+        // Left crank (up, faded)
+        const leftAngle = crankAngle + Math.PI;
         const leftCrank = document.createElementNS('http://www.w3.org/2000/svg', 'line');
-        const leftAngle = Math.PI / 4 + Math.PI; // Opposite
         leftCrank.setAttribute('x1', bbX);
         leftCrank.setAttribute('y1', bbY);
         leftCrank.setAttribute('x2', bbX + crankLength * Math.cos(leftAngle));
         leftCrank.setAttribute('y2', bbY + crankLength * Math.sin(leftAngle));
         leftCrank.setAttribute('stroke', color);
-        leftCrank.setAttribute('stroke-width', '5');
+        leftCrank.setAttribute('stroke-width', '4');
         leftCrank.setAttribute('stroke-linecap', 'round');
-        leftCrank.setAttribute('opacity', '0.5');
+        leftCrank.setAttribute('opacity', '0.4');
         group.appendChild(leftCrank);
     }
 
     /**
-     * Draw measurement lines
+     * Draw measurement annotations
      */
-    drawMeasurements(group, data, colorClass) {
-        const color = colorClass === 'cargo' ? '#e74c3c' : '#3498db';
-        const xOffset = colorClass === 'cargo' ? -30 : 30;
+    drawMeasurements(group, points, geometry, color, label) {
+        const { bb, seatTop, htTop } = points;
 
-        // BB height measurement
-        this.drawVerticalDimension(group, data.bb.x + xOffset, data.groundY,
-                                   data.bb.x + xOffset, data.bb.y,
-                                   `BB: ${Math.round(data.bbHeight)}mm`, color);
+        // Offset measurements based on which bike (left or right)
+        const isFirstBike = label.includes('A)');
+        const xOffset = isFirstBike ? -40 : 40;
 
-        // Standover measurement
-        const standoverGroundY = data.groundY;
-        const standoverTopY = standoverGroundY - this.toPixels(data.standoverHeight);
-        this.drawVerticalDimension(group, data.standover.x + xOffset, standoverGroundY,
-                                   data.standover.x + xOffset, standoverTopY,
-                                   `Standover: ${Math.round(data.standoverHeight)}mm`, color);
+        // BB height (most important for ground clearance)
+        this.drawVerticalDimension(
+            group,
+            bb.x + xOffset,
+            this.groundY,
+            bb.x + xOffset,
+            bb.y,
+            `BB: ${Math.round(geometry.adjustedBBHeight)}`,
+            color
+        );
+
+        // Standover height
+        const standoverX = (seatTop.x + htTop.x) / 2;
+        const standoverY = this.groundY - this.toPixels(geometry.adjustedStandover);
+
+        this.drawVerticalDimension(
+            group,
+            standoverX + xOffset,
+            this.groundY,
+            standoverX + xOffset,
+            standoverY,
+            `SO: ${Math.round(geometry.adjustedStandover)}`,
+            color
+        );
+
+        // Pedal clearance line (horizontal from pedal to ground)
+        const pedalY = bb.y + this.toPixels(geometry.crankLength);
+        const clearanceLine = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+        clearanceLine.setAttribute('x1', bb.x - 30);
+        clearanceLine.setAttribute('y1', pedalY);
+        clearanceLine.setAttribute('x2', bb.x + 30);
+        clearanceLine.setAttribute('y2', pedalY);
+        clearanceLine.setAttribute('stroke', color);
+        clearanceLine.setAttribute('stroke-width', '1');
+        clearanceLine.setAttribute('stroke-dasharray', '3,3');
+        clearanceLine.setAttribute('opacity', '0.6');
+        group.appendChild(clearanceLine);
+
+        // Clearance value
+        const clearanceText = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+        clearanceText.setAttribute('x', bb.x + xOffset + (isFirstBike ? -10 : 10));
+        clearanceText.setAttribute('y', (pedalY + this.groundY) / 2);
+        clearanceText.setAttribute('fill', color);
+        clearanceText.setAttribute('font-size', '9');
+        clearanceText.setAttribute('font-weight', 'bold');
+        clearanceText.textContent = `${Math.round(geometry.pedalClearance)}mm`;
+        group.appendChild(clearanceText);
     }
 
     /**
-     * Draw a vertical dimension line
+     * Draw vertical dimension with ticks
      */
     drawVerticalDimension(group, x1, y1, x2, y2, label, color) {
-        // Main line
+        // Dimension line
         const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
         line.setAttribute('x1', x1);
         line.setAttribute('y1', y1);
@@ -352,31 +451,16 @@ class BikeRenderer {
         group.appendChild(line);
 
         // Top tick
-        const topTick = document.createElementNS('http://www.w3.org/2000/svg', 'line');
-        topTick.setAttribute('x1', x2 - 5);
-        topTick.setAttribute('y1', y2);
-        topTick.setAttribute('x2', x2 + 5);
-        topTick.setAttribute('y2', y2);
-        topTick.setAttribute('stroke', color);
-        topTick.setAttribute('stroke-width', '2');
-        group.appendChild(topTick);
-
+        this.drawTick(group, x2, y2, color);
         // Bottom tick
-        const bottomTick = document.createElementNS('http://www.w3.org/2000/svg', 'line');
-        bottomTick.setAttribute('x1', x1 - 5);
-        bottomTick.setAttribute('y1', y1);
-        bottomTick.setAttribute('x2', x1 + 5);
-        bottomTick.setAttribute('y2', y1);
-        bottomTick.setAttribute('stroke', color);
-        bottomTick.setAttribute('stroke-width', '2');
-        group.appendChild(bottomTick);
+        this.drawTick(group, x1, y1, color);
 
-        // Label
+        // Label (rotated)
         const text = document.createElementNS('http://www.w3.org/2000/svg', 'text');
         text.setAttribute('x', x1);
         text.setAttribute('y', (y1 + y2) / 2);
         text.setAttribute('fill', color);
-        text.setAttribute('font-size', '10');
+        text.setAttribute('font-size', '9');
         text.setAttribute('font-weight', 'bold');
         text.setAttribute('text-anchor', 'middle');
         text.setAttribute('transform', `rotate(-90, ${x1}, ${(y1 + y2) / 2})`);
@@ -385,16 +469,35 @@ class BikeRenderer {
     }
 
     /**
-     * Toggle measurements display
+     * Draw dimension tick mark
      */
-    toggleMeasurements(show) {
-        this.showMeasurements = show;
+    drawTick(group, x, y, color) {
+        const tick = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+        tick.setAttribute('x1', x - 4);
+        tick.setAttribute('y1', y);
+        tick.setAttribute('x2', x + 4);
+        tick.setAttribute('y2', y);
+        tick.setAttribute('stroke', color);
+        tick.setAttribute('stroke-width', '2');
+        group.appendChild(tick);
     }
 
     /**
-     * Set alignment mode
+     * Draw bike label
      */
-    setAlignMode(mode) {
-        this.alignMode = mode;
+    drawLabel(group, x, y, label, color) {
+        const text = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+        text.setAttribute('x', x);
+        text.setAttribute('y', y);
+        text.setAttribute('fill', color);
+        text.setAttribute('font-size', '12');
+        text.setAttribute('font-weight', 'bold');
+        text.setAttribute('text-anchor', 'middle');
+        text.textContent = label;
+        group.appendChild(text);
+    }
+
+    toggleMeasurements(show) {
+        this.showMeasurements = show;
     }
 }

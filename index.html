@@ -10,19 +10,23 @@
     <div class="container">
         <header>
             <h1>Omnium Geometry Visualizer</h1>
-            <p class="subtitle">Compare Cargo and Mini-Max models - Check clearances and standover</p>
+            <p class="subtitle">Compare sizes and check clearances</p>
         </header>
 
         <div class="controls-section">
-            <div class="control-group">
-                <h2>Model Selection</h2>
-                <div class="model-selectors">
-                    <div class="model-selector">
-                        <label>
-                            <input type="checkbox" id="showCargo" checked>
-                            <span class="checkbox-label cargo-color">Cargo</span>
-                        </label>
-                        <select id="cargoSize">
+            <div class="control-group bike-selector">
+                <h2>Bike A <span class="color-indicator bike-a-color"></span></h2>
+                <div class="selector-row">
+                    <div class="select-wrapper">
+                        <label>Model</label>
+                        <select id="bikeAModel">
+                            <option value="minimax">Mini-Max</option>
+                            <option value="cargo">Cargo</option>
+                        </select>
+                    </div>
+                    <div class="select-wrapper">
+                        <label>Size</label>
+                        <select id="bikeASize">
                             <option value="XS">XS (155-165cm)</option>
                             <option value="S">S (165-175cm)</option>
                             <option value="M" selected>M (175-185cm)</option>
@@ -30,44 +34,74 @@
                             <option value="XL">XL (195-205cm)</option>
                         </select>
                     </div>
-                    <div class="model-selector">
-                        <label>
-                            <input type="checkbox" id="showMinimax" checked>
-                            <span class="checkbox-label minimax-color">Mini-Max</span>
-                        </label>
-                        <select id="minimaxSize">
-                            <option value="XS">XS (155-165cm)</option>
-                            <option value="S">S (165-175cm)</option>
-                            <option value="M" selected>M (175-185cm)</option>
-                            <option value="L">L (185-195cm)</option>
-                            <option value="XL">XL (195-205cm)</option>
-                        </select>
-                    </div>
+                    <label class="toggle-label">
+                        <input type="checkbox" id="showBikeA" checked>
+                        <span>Show</span>
+                    </label>
                 </div>
             </div>
 
-            <div class="control-group">
-                <h2>Component Settings</h2>
-                <div class="component-inputs">
-                    <div class="input-row">
-                        <label for="rearTyreSize">Rear Tyre (mm):</label>
-                        <input type="number" id="rearTyreSize" value="55" min="25" max="75" step="1">
-                        <span class="hint">Stock: 55mm (700x55c)</span>
+            <div class="control-group bike-selector">
+                <h2>Bike B <span class="color-indicator bike-b-color"></span></h2>
+                <div class="selector-row">
+                    <div class="select-wrapper">
+                        <label>Model</label>
+                        <select id="bikeBModel">
+                            <option value="minimax">Mini-Max</option>
+                            <option value="cargo">Cargo</option>
+                        </select>
                     </div>
-                    <div class="input-row">
-                        <label for="frontTyreSize">Front Tyre (mm):</label>
-                        <input type="number" id="frontTyreSize" value="55" min="25" max="75" step="1">
-                        <span class="hint">Stock: 55mm (20x2.15")</span>
+                    <div class="select-wrapper">
+                        <label>Size</label>
+                        <select id="bikeBSize">
+                            <option value="XS">XS (155-165cm)</option>
+                            <option value="S" selected>S (165-175cm)</option>
+                            <option value="M">M (175-185cm)</option>
+                            <option value="L">L (185-195cm)</option>
+                            <option value="XL">XL (195-205cm)</option>
+                        </select>
                     </div>
-                    <div class="input-row">
-                        <label for="crankLength">Crank Length (mm):</label>
-                        <input type="number" id="crankLength" value="170" min="150" max="185" step="2.5">
-                        <span class="hint">Common: 165, 170, 172.5, 175</span>
+                    <label class="toggle-label">
+                        <input type="checkbox" id="showBikeB" checked>
+                        <span>Show</span>
+                    </label>
+                </div>
+            </div>
+
+            <div class="control-group components-group">
+                <h2>Components</h2>
+                <div class="component-grid">
+                    <div class="input-field">
+                        <label for="rearTyreSize">Rear Tyre</label>
+                        <div class="input-with-unit">
+                            <input type="number" id="rearTyreSize" value="55" min="25" max="75" step="1">
+                            <span class="unit">mm</span>
+                        </div>
+                        <span class="hint">Stock: 55mm</span>
                     </div>
-                    <div class="input-row">
-                        <label for="riderInseam">Rider Inseam (mm):</label>
-                        <input type="number" id="riderInseam" value="820" min="650" max="1000" step="5">
-                        <span class="hint">For standover check</span>
+                    <div class="input-field">
+                        <label for="frontTyreSize">Front Tyre</label>
+                        <div class="input-with-unit">
+                            <input type="number" id="frontTyreSize" value="55" min="25" max="75" step="1">
+                            <span class="unit">mm</span>
+                        </div>
+                        <span class="hint">Stock: 55mm</span>
+                    </div>
+                    <div class="input-field">
+                        <label for="crankLength">Crank Length</label>
+                        <div class="input-with-unit">
+                            <input type="number" id="crankLength" value="170" min="150" max="185" step="2.5">
+                            <span class="unit">mm</span>
+                        </div>
+                        <span class="hint">165-175 typical</span>
+                    </div>
+                    <div class="input-field">
+                        <label for="riderInseam">Your Inseam</label>
+                        <div class="input-with-unit">
+                            <input type="number" id="riderInseam" value="820" min="650" max="1000" step="5">
+                            <span class="unit">mm</span>
+                        </div>
+                        <span class="hint">For standover</span>
                     </div>
                 </div>
             </div>
@@ -75,56 +109,53 @@
 
         <div class="visualization-section">
             <div class="svg-container">
-                <svg id="bikeCanvas" viewBox="0 0 1200 600" preserveAspectRatio="xMidYMid meet">
-                    <!-- Grid -->
+                <svg id="bikeCanvas" viewBox="0 0 1100 550" preserveAspectRatio="xMidYMid meet">
                     <defs>
                         <pattern id="grid" width="50" height="50" patternUnits="userSpaceOnUse">
-                            <path d="M 50 0 L 0 0 0 50" fill="none" stroke="#e0e0e0" stroke-width="0.5"/>
+                            <path d="M 50 0 L 0 0 0 50" fill="none" stroke="#e8e8e8" stroke-width="0.5"/>
                         </pattern>
                     </defs>
+                    <rect width="100%" height="100%" fill="#fafafa"/>
                     <rect width="100%" height="100%" fill="url(#grid)"/>
 
                     <!-- Ground line -->
-                    <line id="groundLine" x1="0" y1="500" x2="1200" y2="500" stroke="#333" stroke-width="2"/>
-                    <text x="10" y="515" class="axis-label">Ground Level</text>
+                    <line id="groundLine" x1="0" y1="500" x2="1100" y2="500" stroke="#666" stroke-width="2"/>
+                    <text x="15" y="515" class="axis-label">Ground</text>
 
-                    <!-- Bikes will be rendered here -->
-                    <g id="cargoGroup" class="bike-group"></g>
-                    <g id="minimaxGroup" class="bike-group"></g>
-
-                    <!-- Measurement overlays -->
-                    <g id="measurements"></g>
+                    <!-- Bike groups -->
+                    <g id="bikeAGroup" class="bike-group"></g>
+                    <g id="bikeBGroup" class="bike-group"></g>
                 </svg>
             </div>
 
             <div class="view-controls">
-                <button id="resetView" class="btn">Reset View</button>
-                <button id="toggleMeasurements" class="btn active">Show Measurements</button>
-                <button id="alignBB" class="btn">Align at BB</button>
-                <button id="alignFront" class="btn">Align at Front</button>
+                <button id="toggleMeasurements" class="btn active">Measurements</button>
+                <button id="swapBikes" class="btn">Swap A ↔ B</button>
             </div>
         </div>
 
         <div class="data-section">
-            <div class="data-panel" id="cargoData">
-                <h3 class="cargo-color">Cargo <span id="cargoSizeLabel">M</span></h3>
-                <div class="geometry-table" id="cargoGeometry"></div>
-                <div class="clearance-info" id="cargoClearance"></div>
+            <div class="data-panel" id="bikeAData">
+                <h3><span class="bike-a-color">●</span> Bike A: <span id="bikeALabel">Mini-Max M</span></h3>
+                <div class="geometry-table" id="bikeAGeometry"></div>
+                <div class="clearance-info" id="bikeAClearance"></div>
             </div>
-            <div class="data-panel" id="minimaxData">
-                <h3 class="minimax-color">Mini-Max <span id="minimaxSizeLabel">M</span></h3>
-                <div class="geometry-table" id="minimaxGeometry"></div>
-                <div class="clearance-info" id="minimaxClearance"></div>
+
+            <div class="data-panel" id="bikeBData">
+                <h3><span class="bike-b-color">●</span> Bike B: <span id="bikeBLabel">Mini-Max S</span></h3>
+                <div class="geometry-table" id="bikeBGeometry"></div>
+                <div class="clearance-info" id="bikeBClearance"></div>
             </div>
-            <div class="data-panel comparison-panel" id="comparisonData">
-                <h3>Comparison</h3>
+
+            <div class="data-panel comparison-panel">
+                <h3>Difference (B vs A)</h3>
                 <div id="comparisonTable"></div>
             </div>
         </div>
 
         <footer>
-            <p>Geometry data sourced from <a href="https://omniumcargo.com/cargo-wifi-geometry/" target="_blank">Omnium Cargo</a> and <a href="https://geometrygeeks.bike" target="_blank">Geometry Geeks</a></p>
-            <p class="disclaimer">Note: Some measurements are calculated/estimated. Always verify with official specifications.</p>
+            <p>Data from <a href="https://omniumcargo.com/cargo-wifi-geometry/" target="_blank">Omnium Cargo</a> &amp; <a href="https://geometrygeeks.bike" target="_blank">Geometry Geeks</a></p>
+            <p class="disclaimer">Some values calculated/estimated. Verify with official specs.</p>
         </footer>
     </div>
 
