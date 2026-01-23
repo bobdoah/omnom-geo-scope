@@ -1,274 +1,255 @@
 /**
- * Omnium Bike Geometry Data
+ * Bike Definitions
  *
- * Sources:
- * - https://omniumcargo.com/cargo-wifi-geometry/
- * - https://geometrygeeks.bike/bike/omnium-cargo-wifi-2020/
- * - https://geometrygeeks.bike/bike/omnium-mini-max-wifi-2020/
+ * Each bike has SVG path data that represents its silhouette,
+ * along with reference points for alignment and scaling.
  *
- * Note: Some values are calculated/estimated based on available data
- * and standard bicycle geometry principles.
+ * The coordinate system uses the rear wheel contact point as origin (0,0)
+ * with Y increasing upward and X increasing forward (toward front of bike).
+ * All measurements in mm.
  */
 
+const BIKE_SILHOUETTES = {
+    // Omnium Mini-Max - compact cargo bike
+    'omnium-minimax': {
+        name: 'Omnium Mini-Max',
+        manufacturer: 'Omnium',
+        type: 'cargo',
+        // Reference dimensions for the silhouette (from size M)
+        refWheelbase: 1105,
+        refBBHeight: 325,
+        refRearWheel: 622,  // ISO diameter
+        refFrontWheel: 406, // ISO diameter
+        refTyreWidth: 55,
+        // The SVG path is drawn at 1:1 scale (mm) with rear axle at origin
+        // This is a detailed silhouette of the Mini-Max frame
+        framePath: `
+            M 0 0
+            L -30 60
+            L -50 180
+            Q -45 280 -20 350
+            L 20 430
+            Q 60 480 100 500
+            L 200 520
+            L 280 540
+            Q 350 560 400 570
+            L 500 570
+            L 580 560
+            L 650 530
+            L 700 480
+            L 750 420
+            L 780 350
+            L 800 280
+            L 810 200
+            L 800 120
+            L 780 60
+            L 750 20
+            L 720 0
+        `,
+        // Simplified frame tubes for geometric rendering
+        frameGeometry: {
+            // All points relative to rear axle at (0, rearWheelRadius)
+            // Positive X = forward, Positive Y = up
+            tubes: [
+                // Chainstay
+                { from: 'rearAxle', to: 'bb', width: 3 },
+                // Seat tube
+                { from: 'bb', to: 'seatTop', width: 3 },
+                // Seat stays
+                { from: 'seatStayJunction', to: 'rearAxle', width: 2 },
+                // Down tube / backbone (distinctive curved Omnium shape)
+                { from: 'bb', to: 'backboneMid', width: 4, curve: true },
+                { from: 'backboneMid', to: 'htBottom', width: 4 },
+                // Top tube
+                { from: 'topTubeStart', to: 'htTop', width: 3 },
+                // Head tube
+                { from: 'htTop', to: 'htBottom', width: 5 },
+                // Fork
+                { from: 'htBottom', to: 'frontAxle', width: 3 }
+            ]
+        },
+        // Color theme
+        defaultColor: '#1a1a1a'
+    },
+
+    // Omnium Cargo - full size cargo bike
+    'omnium-cargo': {
+        name: 'Omnium Cargo',
+        manufacturer: 'Omnium',
+        type: 'cargo',
+        refWheelbase: 1235,
+        refBBHeight: 328.5,
+        refRearWheel: 622,
+        refFrontWheel: 406,
+        refTyreWidth: 55,
+        frameGeometry: {
+            tubes: [
+                { from: 'rearAxle', to: 'bb', width: 3 },
+                { from: 'bb', to: 'seatTop', width: 3 },
+                { from: 'seatStayJunction', to: 'rearAxle', width: 2 },
+                { from: 'bb', to: 'backboneMid', width: 4, curve: true },
+                { from: 'backboneMid', to: 'htBottom', width: 4 },
+                { from: 'topTubeStart', to: 'htTop', width: 3 },
+                { from: 'htTop', to: 'htBottom', width: 5 },
+                { from: 'htBottom', to: 'frontAxle', width: 3 }
+            ]
+        },
+        defaultColor: '#1a1a1a'
+    }
+};
+
+/**
+ * Omnium Bike Geometry Data
+ * Sourced from official specs and geometry databases
+ */
 const GEOMETRY_DATA = {
-    cargo: {
-        name: "Cargo WiFi V3",
-        description: "Full-size cargo bike with longer wheelbase",
-        rearWheel: 622, // 700c ISO diameter
-        frontWheel: 406, // 20" ISO diameter
-        stockTyreWidth: 55, // mm
-        maxTyreWidth: 55, // mm with mudguards
+    minimax: {
+        id: 'omnium-minimax',
+        name: "Mini-Max WiFi V3",
+        manufacturer: 'Omnium',
+        description: "Compact cargo bike with shorter wheelbase",
+        category: 'cargo',
+        rearWheel: 622,
+        frontWheel: 406,
+        stockTyreWidth: 55,
+        maxTyreWidth: 55,
         sizes: {
             XS: {
-                stack: 544,
-                reach: 349,
-                seatTube: 495,  // Seat tube length (c-t)
-                topTubeEffective: 540,
-                headTubeLength: 150,
-                headTubeAngle: 71.5,
-                seatTubeAngle: 74,
-                chainstay: 435,
-                bbDrop: 70,     // BB drop from axle line
-                bbHeight: 315,  // From ground (with stock tyres)
-                wheelbase: 1180,
-                forkRake: 45,
-                standover: 720, // Estimated
-                riderHeightMin: 155,
-                riderHeightMax: 165
+                stack: 544, reach: 349, seatTube: 495,
+                topTubeEffective: 530, headTubeLength: 145,
+                headTubeAngle: 71, seatTubeAngle: 74.5,
+                chainstay: 430, bbDrop: 70, bbHeight: 315,
+                wheelbase: 1050, forkRake: 45, standover: 710,
+                riderHeightMin: 155, riderHeightMax: 165
             },
             S: {
-                stack: 568,
-                reach: 356,
-                seatTube: 520,
-                topTubeEffective: 575,
-                headTubeLength: 170,
-                headTubeAngle: 71.5,
-                seatTubeAngle: 74,
-                chainstay: 435,
-                bbDrop: 70,
-                bbHeight: 315,
-                wheelbase: 1210,
-                forkRake: 45,
-                standover: 760,
-                riderHeightMin: 165,
-                riderHeightMax: 175
+                stack: 568, reach: 356, seatTube: 520,
+                topTubeEffective: 560, headTubeLength: 165,
+                headTubeAngle: 71, seatTubeAngle: 74.5,
+                chainstay: 430, bbDrop: 70, bbHeight: 315,
+                wheelbase: 1080, forkRake: 45, standover: 750,
+                riderHeightMin: 165, riderHeightMax: 175
             },
             M: {
-                stack: 592,
-                reach: 373,
-                seatTube: 545,
-                topTubeEffective: 600,
-                headTubeLength: 190,
-                headTubeAngle: 72,
-                seatTubeAngle: 73.5,
-                chainstay: 435,
-                bbDrop: 56.5,
-                bbHeight: 328.5,
-                wheelbase: 1235,
-                forkRake: 45,
-                standover: 800,
-                riderHeightMin: 175,
-                riderHeightMax: 185
+                stack: 582, reach: 375, seatTube: 545,
+                topTubeEffective: 585, headTubeLength: 180,
+                headTubeAngle: 71.5, seatTubeAngle: 74,
+                chainstay: 430, bbDrop: 60, bbHeight: 325,
+                wheelbase: 1105, forkRake: 45, standover: 785,
+                riderHeightMin: 175, riderHeightMax: 185
             },
             L: {
-                stack: 618,
-                reach: 393,
-                seatTube: 570,
-                topTubeEffective: 645,
-                headTubeLength: 210,
-                headTubeAngle: 72,
-                seatTubeAngle: 73.5,
-                chainstay: 435,
-                bbDrop: 56.5,
-                bbHeight: 328.5,
-                wheelbase: 1280,
-                forkRake: 45,
-                standover: 840,
-                riderHeightMin: 185,
-                riderHeightMax: 195
+                stack: 607, reach: 393, seatTube: 570,
+                topTubeEffective: 625, headTubeLength: 200,
+                headTubeAngle: 71.5, seatTubeAngle: 74,
+                chainstay: 430, bbDrop: 60, bbHeight: 325,
+                wheelbase: 1145, forkRake: 45, standover: 825,
+                riderHeightMin: 185, riderHeightMax: 195
             },
             XL: {
-                stack: 628,
-                reach: 414,
-                seatTube: 600,
-                topTubeEffective: 670,
-                headTubeLength: 230,
-                headTubeAngle: 72,
-                seatTubeAngle: 73,
-                chainstay: 435,
-                bbDrop: 56.5,
-                bbHeight: 328.5,
-                wheelbase: 1310,
-                forkRake: 45,
-                standover: 870,
-                riderHeightMin: 195,
-                riderHeightMax: 205
+                stack: 648, reach: 413, seatTube: 600,
+                topTubeEffective: 660, headTubeLength: 225,
+                headTubeAngle: 71.5, seatTubeAngle: 73.5,
+                chainstay: 430, bbDrop: 60, bbHeight: 325,
+                wheelbase: 1180, forkRake: 45, standover: 860,
+                riderHeightMin: 195, riderHeightMax: 205
             }
         }
     },
-    minimax: {
-        name: "Mini-Max WiFi V3",
-        description: "Compact cargo bike with shorter wheelbase",
-        rearWheel: 622, // 700c ISO diameter
-        frontWheel: 406, // 20" ISO diameter
-        stockTyreWidth: 55, // mm
-        maxTyreWidth: 55, // mm with mudguards
+    cargo: {
+        id: 'omnium-cargo',
+        name: "Cargo WiFi V3",
+        manufacturer: 'Omnium',
+        description: "Full-size cargo bike with longer wheelbase",
+        category: 'cargo',
+        rearWheel: 622,
+        frontWheel: 406,
+        stockTyreWidth: 55,
+        maxTyreWidth: 55,
         sizes: {
             XS: {
-                stack: 544,
-                reach: 349,
-                seatTube: 495,
-                topTubeEffective: 530,
-                headTubeLength: 145,
-                headTubeAngle: 71,
-                seatTubeAngle: 74.5,
-                chainstay: 430,
-                bbDrop: 70,
-                bbHeight: 315,
-                wheelbase: 1050,
-                forkRake: 45,
-                standover: 710,
-                riderHeightMin: 155,
-                riderHeightMax: 165
+                stack: 544, reach: 349, seatTube: 495,
+                topTubeEffective: 540, headTubeLength: 150,
+                headTubeAngle: 71.5, seatTubeAngle: 74,
+                chainstay: 435, bbDrop: 70, bbHeight: 315,
+                wheelbase: 1180, forkRake: 45, standover: 720,
+                riderHeightMin: 155, riderHeightMax: 165
             },
             S: {
-                stack: 568,
-                reach: 356,
-                seatTube: 520,
-                topTubeEffective: 560,
-                headTubeLength: 165,
-                headTubeAngle: 71,
-                seatTubeAngle: 74.5,
-                chainstay: 430,
-                bbDrop: 70,
-                bbHeight: 315,
-                wheelbase: 1080,
-                forkRake: 45,
-                standover: 750,
-                riderHeightMin: 165,
-                riderHeightMax: 175
+                stack: 568, reach: 356, seatTube: 520,
+                topTubeEffective: 575, headTubeLength: 170,
+                headTubeAngle: 71.5, seatTubeAngle: 74,
+                chainstay: 435, bbDrop: 70, bbHeight: 315,
+                wheelbase: 1210, forkRake: 45, standover: 760,
+                riderHeightMin: 165, riderHeightMax: 175
             },
             M: {
-                stack: 582,
-                reach: 375,
-                seatTube: 545,
-                topTubeEffective: 585,
-                headTubeLength: 180,
-                headTubeAngle: 71.5,
-                seatTubeAngle: 74,
-                chainstay: 430,
-                bbDrop: 60,
-                bbHeight: 325,
-                wheelbase: 1105,
-                forkRake: 45,
-                standover: 785,
-                riderHeightMin: 175,
-                riderHeightMax: 185
+                stack: 592, reach: 373, seatTube: 545,
+                topTubeEffective: 600, headTubeLength: 190,
+                headTubeAngle: 72, seatTubeAngle: 73.5,
+                chainstay: 435, bbDrop: 56.5, bbHeight: 328.5,
+                wheelbase: 1235, forkRake: 45, standover: 800,
+                riderHeightMin: 175, riderHeightMax: 185
             },
             L: {
-                stack: 607,
-                reach: 393,
-                seatTube: 570,
-                topTubeEffective: 625,
-                headTubeLength: 200,
-                headTubeAngle: 71.5,
-                seatTubeAngle: 74,
-                chainstay: 430,
-                bbDrop: 60,
-                bbHeight: 325,
-                wheelbase: 1145,
-                forkRake: 45,
-                standover: 825,
-                riderHeightMin: 185,
-                riderHeightMax: 195
+                stack: 618, reach: 393, seatTube: 570,
+                topTubeEffective: 645, headTubeLength: 210,
+                headTubeAngle: 72, seatTubeAngle: 73.5,
+                chainstay: 435, bbDrop: 56.5, bbHeight: 328.5,
+                wheelbase: 1280, forkRake: 45, standover: 840,
+                riderHeightMin: 185, riderHeightMax: 195
             },
             XL: {
-                stack: 648,
-                reach: 413,
-                seatTube: 600,
-                topTubeEffective: 660,
-                headTubeLength: 225,
-                headTubeAngle: 71.5,
-                seatTubeAngle: 73.5,
-                chainstay: 430,
-                bbDrop: 60,
-                bbHeight: 325,
-                wheelbase: 1180,
-                forkRake: 45,
-                standover: 860,
-                riderHeightMin: 195,
-                riderHeightMax: 205
+                stack: 628, reach: 414, seatTube: 600,
+                topTubeEffective: 670, headTubeLength: 230,
+                headTubeAngle: 72, seatTubeAngle: 73,
+                chainstay: 435, bbDrop: 56.5, bbHeight: 328.5,
+                wheelbase: 1310, forkRake: 45, standover: 870,
+                riderHeightMin: 195, riderHeightMax: 205
             }
         }
     }
 };
 
 /**
- * Standard component data for calculations
+ * Future bikes can be added here following the same structure
+ * Example structure for a different bike:
+ *
+ * 'urban-arrow-family': {
+ *     id: 'urban-arrow-family',
+ *     name: 'Urban Arrow Family',
+ *     manufacturer: 'Urban Arrow',
+ *     category: 'cargo',
+ *     rearWheel: 622,
+ *     frontWheel: 507,  // 24"
+ *     ...
+ * }
  */
-const COMPONENT_DATA = {
-    // Common tyre sizes (width in mm)
-    tyres: {
-        '700x28': { width: 28, radius: 339 },
-        '700x32': { width: 32, radius: 341 },
-        '700x35': { width: 35, radius: 343 },
-        '700x38': { width: 38, radius: 345 },
-        '700x40': { width: 40, radius: 346 },
-        '700x42': { width: 42, radius: 347 },
-        '700x45': { width: 45, radius: 349 },
-        '700x50': { width: 50, radius: 352 },
-        '700x55': { width: 55, radius: 355 }, // Stock
-        '700x60': { width: 60, radius: 358 },
-        '20x1.5': { width: 38, radius: 228 },
-        '20x2.0': { width: 50, radius: 234 },
-        '20x2.15': { width: 55, radius: 237 }, // Stock front
-        '20x2.35': { width: 60, radius: 242 }
-    },
-
-    // Common crank lengths
-    crankLengths: [150, 155, 160, 165, 167.5, 170, 172.5, 175, 177.5, 180],
-
-    // Q-factor (stance width) - Omnium uses 145mm
-    qFactor: 145
-};
 
 /**
- * Calculate dynamic geometry values based on component choices
+ * Calculate dynamic geometry based on component choices
  */
 function calculateDynamicGeometry(model, size, rearTyreWidth, frontTyreWidth, crankLength) {
     const baseGeometry = GEOMETRY_DATA[model].sizes[size];
     const modelData = GEOMETRY_DATA[model];
 
-    // Calculate actual tyre radii based on ISO bead diameter + tyre width
-    // Radius = (ISO diameter / 2) + tyre width
     const rearTyreRadius = (modelData.rearWheel / 2) + rearTyreWidth;
     const frontTyreRadius = (modelData.frontWheel / 2) + frontTyreWidth;
 
-    // Stock tyre radii for comparison
     const stockRearRadius = (modelData.rearWheel / 2) + modelData.stockTyreWidth;
     const stockFrontRadius = (modelData.frontWheel / 2) + modelData.stockTyreWidth;
 
-    // Height difference from stock
     const rearHeightDiff = rearTyreRadius - stockRearRadius;
     const frontHeightDiff = frontTyreRadius - stockFrontRadius;
 
-    // Adjusted BB height (changes with tyre size)
     const adjustedBBHeight = baseGeometry.bbHeight + rearHeightDiff;
-
-    // Ground clearance at pedal (BB height - crank length)
     const pedalClearance = adjustedBBHeight - crankLength;
 
-    // Lean angle before pedal strike (approximate)
-    // Using simplified calculation: arcsin(pedal_clearance / (crank_length + pedal_width/2))
-    const pedalWidth = 100; // Approximate pedal platform width
+    const pedalWidth = 100;
     const effectiveRadius = crankLength + pedalWidth / 2;
-    const maxLeanAngle = Math.asin(pedalClearance / effectiveRadius) * (180 / Math.PI);
+    const maxLeanAngle = Math.asin(Math.min(1, pedalClearance / effectiveRadius)) * (180 / Math.PI);
 
-    // Standover (adjusted for tyre size changes)
-    // Standover changes roughly proportionally to rear axle height change
     const adjustedStandover = baseGeometry.standover + rearHeightDiff;
-
-    // Stack adjustment (changes with tyre height difference between front and rear)
     const stackAdjustment = frontHeightDiff - rearHeightDiff;
     const adjustedStack = baseGeometry.stack + stackAdjustment;
 
@@ -288,9 +269,6 @@ function calculateDynamicGeometry(model, size, rearTyreWidth, frontTyreWidth, cr
     };
 }
 
-/**
- * Check standover clearance for a given rider inseam
- */
 function checkStandoverClearance(standover, riderInseam) {
     const clearance = riderInseam - standover;
     return {
@@ -302,9 +280,6 @@ function checkStandoverClearance(standover, riderInseam) {
     };
 }
 
-/**
- * Check pedal/ground clearance
- */
 function checkPedalClearance(pedalClearance) {
     return {
         clearance: pedalClearance,
@@ -313,4 +288,16 @@ function checkPedalClearance(pedalClearance) {
                  pedalClearance >= 70 ? 'Low - careful on corners' :
                  'Very low - risk of pedal strike'
     };
+}
+
+/**
+ * Get list of available bikes for the UI
+ */
+function getAvailableBikes() {
+    return Object.entries(GEOMETRY_DATA).map(([key, data]) => ({
+        id: key,
+        name: data.name,
+        manufacturer: data.manufacturer,
+        sizes: Object.keys(data.sizes)
+    }));
 }
