@@ -12,7 +12,7 @@ class OmniumVisualizer {
         this.renderer = new BikeRenderer(document.getElementById('bikeCanvas'), {
             scale: 0.45,
             groundY: 500,
-            offsetX: 280
+            baseX: 280
         });
 
         this.state = {
@@ -28,9 +28,12 @@ class OmniumVisualizer {
         this.init();
     }
 
-    init() {
+    async init() {
+        // Try to load bike image data
+        await this.renderer.loadImageData();
+
         this.bindEvents();
-        this.update();
+        await this.update();
     }
 
     bindEvents() {
@@ -85,7 +88,6 @@ class OmniumVisualizer {
     }
 
     swapBikes() {
-        // Swap bike configurations
         const tempModel = this.state.bikeA.model;
         const tempSize = this.state.bikeA.size;
         const tempShow = this.state.bikeA.show;
@@ -98,7 +100,6 @@ class OmniumVisualizer {
         this.state.bikeB.size = tempSize;
         this.state.bikeB.show = tempShow;
 
-        // Update UI
         document.getElementById('bikeAModel').value = this.state.bikeA.model;
         document.getElementById('bikeASize').value = this.state.bikeA.size;
         document.getElementById('showBikeA').checked = this.state.bikeA.show;
@@ -118,8 +119,7 @@ class OmniumVisualizer {
         return `${prefix}) ${this.getModelName(bike.model)} ${bike.size}`;
     }
 
-    update() {
-        // Calculate geometry for both bikes
+    async update() {
         const geoA = calculateDynamicGeometry(
             this.state.bikeA.model,
             this.state.bikeA.size,
@@ -140,10 +140,10 @@ class OmniumVisualizer {
         this.renderer.clearGroup('bikeAGroup');
         this.renderer.clearGroup('bikeBGroup');
 
-        // Render bikes
+        // Render bikes (async for image loading)
         if (this.state.bikeA.show) {
             const labelA = this.getBikeLabel(this.state.bikeA, 'A');
-            this.renderer.renderBike(
+            await this.renderer.renderBike(
                 'bikeAGroup',
                 geoA,
                 this.state.bikeA.model,
@@ -156,7 +156,7 @@ class OmniumVisualizer {
 
         if (this.state.bikeB.show) {
             const labelB = this.getBikeLabel(this.state.bikeB, 'B');
-            this.renderer.renderBike(
+            await this.renderer.renderBike(
                 'bikeBGroup',
                 geoB,
                 this.state.bikeB.model,

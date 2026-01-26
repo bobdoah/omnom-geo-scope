@@ -1,0 +1,53 @@
+{
+  "bikes": [
+    {
+      "id": "omnium-minimax",
+      "manufacturer": "Omnium",
+      "model": "Mini-Max V3",
+      "bike_type": "cargo",
+      "src": "omnium-minimax.png",
+      "bike_length_cm": 198,
+      "left_margin_percent": 0.08,
+      "bottom_margin_percent": 0.05,
+      "weight_kg": 16.5,
+      "wheel_size": ["700c", "20"],
+      "frame_material": "Steel",
+      "url": "https://omniumcargo.com/mini-max/",
+      "sizes": ["XS", "S", "M", "L", "XL"],
+      "notes": "Compact cargo bike with shorter wheelbase"
+    },
+    {
+      "id": "omnium-cargo",
+      "manufacturer": "Omnium",
+      "model": "Cargo V3",
+      "bike_type": "cargo",
+      "src": "omnium-cargo.png",
+      "bike_length_cm": 220,
+      "left_margin_percent": 0.07,
+      "bottom_margin_percent": 0.05,
+      "weight_kg": 17.5,
+      "wheel_size": ["700c", "20"],
+      "frame_material": "Steel",
+      "url": "https://omniumcargo.com/cargo/",
+      "sizes": ["XS", "S", "M", "L", "XL"],
+      "notes": "Full-size cargo bike with longer wheelbase"
+    }
+  ],
+  "_instructions": {
+    "how_to_add_images": [
+      "1. Get a side-view product image of the bike",
+      "2. Remove the background using remove.bg, Adobe Express, or Photopea",
+      "3. Save as PNG with transparency",
+      "4. Place in images/bikes/ folder",
+      "5. Measure the bike length in cm (wheelbase + overhang)",
+      "6. Calculate left_margin_percent: distance from left edge to rear wheel contact / image width",
+      "7. Calculate bottom_margin_percent: distance from bottom edge to ground / image height",
+      "8. Update this JSON file with the measurements"
+    ],
+    "positioning_explained": {
+      "bike_length_cm": "Actual length of bike in centimeters (tip to tip)",
+      "left_margin_percent": "How far from left edge of image to rear wheel ground contact point (0-1)",
+      "bottom_margin_percent": "How far from bottom edge of image to ground line (0-1)"
+    }
+  }
+}

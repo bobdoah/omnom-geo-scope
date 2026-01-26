@@ -1,18 +1,77 @@
 /**
- * Bike Geometry SVG Renderer
- * Creates accurate visual representations of Omnium cargo bikes
+ * Bike Geometry Renderer
+ * Supports both image-based and SVG-based rendering
  */
 
 class BikeRenderer {
     constructor(svgElement, options = {}) {
         this.svg = svgElement;
-        this.scale = options.scale || 0.38;
+        this.scale = options.scale || 0.38;  // cm to pixels for images
         this.groundY = options.groundY || 500;
         this.baseX = options.baseX || 300;
         this.showMeasurements = true;
+        this.bikeImages = {};  // Cache for loaded images
+        this.imageData = null; // Bike image positioning data
+        this.useImages = true; // Try to use images when available
+    }
+
+    /**
+     * Load bike images data from JSON
+     */
+    async loadImageData() {
+        try {
+            const response = await fetch('images/bike-images.json');
+            const data = await response.json();
+            this.imageData = {};
+            data.bikes.forEach(bike => {
+                this.imageData[bike.id] = bike;
+            });
+            return true;
+        } catch (e) {
+            console.log('No bike images data found, using SVG rendering');
+            return false;
+        }
+    }
+
+    /**
+     * Check if an image exists for this bike
+     */
+    async checkImageExists(bikeId) {
+        if (!this.imageData || !this.imageData[bikeId]) return false;
+
+        const imgData = this.imageData[bikeId];
+        const imgPath = `images/bikes/${imgData.src}`;
+
+        try {
+            const response = await fetch(imgPath, { method: 'HEAD' });
+            return response.ok;
+        } catch {
+            return false;
+        }
+    }
+
+    /**
+     * Load a bike image
+     */
+    loadImage(src) {
+        return new Promise((resolve, reject) => {
+            if (this.bikeImages[src]) {
+                resolve(this.bikeImages[src]);
+                return;
+            }
+
+            const img = new Image();
+            img.onload = () => {
+                this.bikeImages[src] = img;
+                resolve(img);
+            };
+            img.onerror = () => reject(new Error(`Failed to load ${src}`));
+            img.src = `images/bikes/${src}`;
+        });
     }
 
     mm(val) { return val * this.scale; }
+    cm(val) { return val * this.scale * 10; }
     degToRad(deg) { return deg * Math.PI / 180; }
 
     clearGroup(groupId) {
@@ -21,98 +80,124 @@ class BikeRenderer {
     }
 
     /**
-     * Calculate all frame reference points from geometry data
-     * Based on actual Omnium frame structure
+     * Main render function - tries image first, falls back to SVG
      */
-    calculatePoints(geo, modelData, offsetX = 0) {
-        const g = this.groundY;
-
-        // Rear wheel - anchor point
-        const rearWheelX = this.baseX + offsetX;
-        const rearWheelY = g - this.mm(geo.rearTyreRadius);
-
-        // BB position from rear axle
-        const csHoriz = Math.sqrt(geo.chainstay ** 2 - geo.bbDrop ** 2);
-        const bbX = rearWheelX + this.mm(csHoriz);
-        const bbY = g - this.mm(geo.adjustedBBHeight);
-
-        // Front wheel from wheelbase
-        const frontWheelX = rearWheelX + this.mm(geo.wheelbase);
-        const frontWheelY = g - this.mm(geo.frontTyreRadius);
-
-        // Seat tube top
-        const stAngle = this.degToRad(geo.seatTubeAngle);
-        const seatTopX = bbX - this.mm(geo.seatTube) * Math.cos(stAngle);
-        const seatTopY = bbY - this.mm(geo.seatTube) * Math.sin(stAngle);
-
-        // Head tube - defined by stack and reach
-        const htTopX = bbX + this.mm(geo.reach);
-        const htTopY = g - this.mm(geo.adjustedBBHeight + geo.adjustedStack);
-
-        const htAngle = this.degToRad(geo.headTubeAngle);
-        const htBottomX = htTopX + this.mm(geo.headTubeLength) * Math.cos(htAngle);
-        const htBottomY = htTopY + this.mm(geo.headTubeLength) * Math.sin(htAngle);
-
-        // === OMNIUM SPECIFIC FRAME POINTS ===
-
-        // The backbone is the horizontal tube that extends forward from BB
-        // It's roughly at the same height as BB, going toward the head tube area
-        const backboneEndX = htBottomX - this.mm(50); // Ends near head tube
-        const backboneEndY = bbY - this.mm(30); // Slightly higher than BB
-
-        // Down tube connects from backbone area up to head tube bottom
-        const downTubeStartX = backboneEndX;
-        const downTubeStartY = backboneEndY;
-
-        // Seat stay junction on seat tube
-        const seatStayRatio = 0.4;
-        const seatStayX = seatTopX + (bbX - seatTopX) * seatStayRatio;
-        const seatStayY = seatTopY + (bbY - seatTopY) * seatStayRatio;
-
-        // Top tube start (near seat tube top)
-        const topTubeStartX = seatTopX + (bbX - seatTopX) * 0.05;
-        const topTubeStartY = seatTopY + (bbY - seatTopY) * 0.05;
-
-        // Cargo platform - sits on top of backbone
-        const platformY = backboneEndY - this.mm(20);
-        const platformStartX = bbX + this.mm(geo.reach * 0.3);
-        const platformEndX = frontWheelX + this.mm(30);
-
-        return {
-            rearWheel: { x: rearWheelX, y: rearWheelY },
-            frontWheel: { x: frontWheelX, y: frontWheelY },
-            bb: { x: bbX, y: bbY },
-            seatTop: { x: seatTopX, y: seatTopY },
-            seatStay: { x: seatStayX, y: seatStayY },
-            topTubeStart: { x: topTubeStartX, y: topTubeStartY },
-            htTop: { x: htTopX, y: htTopY },
-            htBottom: { x: htBottomX, y: htBottomY },
-            backboneEnd: { x: backboneEndX, y: backboneEndY },
-            downTubeStart: { x: downTubeStartX, y: downTubeStartY },
-            platform: {
-                y: platformY,
-                startX: platformStartX,
-                endX: platformEndX
-            },
-            ground: g,
-            rearTyreRadius: this.mm(geo.rearTyreRadius),
-            frontTyreRadius: this.mm(geo.frontTyreRadius),
-            rearRimRadius: this.mm(modelData.rearWheel / 2),
-            frontRimRadius: this.mm(modelData.frontWheel / 2)
-        };
-    }
-
-    renderBike(groupId, geo, model, modelData, color, label, offsetX = 0) {
+    async renderBike(groupId, geo, model, modelData, color, label, offsetX = 0) {
         const group = document.getElementById(groupId);
         if (!group) return null;
 
         group.innerHTML = '';
+
+        const bikeId = modelData.id;
+
+        // Try image-based rendering first
+        if (this.useImages && this.imageData && this.imageData[bikeId]) {
+            try {
+                const rendered = await this.renderBikeImage(group, geo, modelData, color, label, offsetX);
+                if (rendered) return rendered;
+            } catch (e) {
+                console.log(`Image rendering failed for ${bikeId}, using SVG`);
+            }
+        }
+
+        // Fall back to SVG rendering
+        return this.renderBikeSVG(group, geo, model, modelData, color, label, offsetX);
+    }
+
+    /**
+     * Render bike using image
+     */
+    async renderBikeImage(group, geo, modelData, color, label, offsetX) {
+        const bikeId = modelData.id;
+        const imgData = this.imageData[bikeId];
+
+        try {
+            const img = await this.loadImage(imgData.src);
+
+            // Calculate positioning
+            // The image needs to be scaled so the bike length matches the geometry
+            const actualLengthCm = imgData.bike_length_cm;
+            const displayLengthPx = this.cm(actualLengthCm);
+
+            // Image dimensions at display scale
+            const imgAspect = img.width / img.height;
+            const displayWidth = displayLengthPx / (1 - imgData.left_margin_percent * 2); // Approximate
+            const displayHeight = displayWidth / imgAspect;
+
+            // Position: rear wheel contact point should be at baseX + offsetX
+            const rearWheelX = this.baseX + offsetX;
+            const imgX = rearWheelX - (displayWidth * imgData.left_margin_percent);
+            const imgY = this.groundY - displayHeight + (displayHeight * imgData.bottom_margin_percent);
+
+            // Create SVG image element
+            const svgImg = document.createElementNS('http://www.w3.org/2000/svg', 'image');
+            svgImg.setAttribute('href', `images/bikes/${imgData.src}`);
+            svgImg.setAttribute('x', imgX);
+            svgImg.setAttribute('y', imgY);
+            svgImg.setAttribute('width', displayWidth);
+            svgImg.setAttribute('height', displayHeight);
+            svgImg.setAttribute('opacity', '0.9');
+
+            // Apply color tint using CSS filter if not black
+            if (color !== '#000000' && color !== '#1a1a1a') {
+                // Create a colored overlay effect
+                svgImg.style.filter = `drop-shadow(0 0 1px ${color})`;
+            }
+
+            group.appendChild(svgImg);
+
+            // Calculate reference points for measurements
+            const p = this.calculatePointsFromImage(geo, modelData, imgData, rearWheelX, displayWidth, displayHeight);
+
+            // Draw measurements
+            if (this.showMeasurements) {
+                this.drawMeasurements(group, p, geo, color, label);
+            }
+
+            // Draw label
+            this.drawLabel(group, rearWheelX + this.cm(50), this.groundY + 25, label, color);
+
+            return p;
+        } catch (e) {
+            console.error('Image render error:', e);
+            return null;
+        }
+    }
+
+    /**
+     * Calculate reference points based on image positioning
+     */
+    calculatePointsFromImage(geo, modelData, imgData, rearWheelX, displayWidth, displayHeight) {
+        // Estimate key points based on geometry data
+        const bbX = rearWheelX + this.mm(Math.sqrt(geo.chainstay ** 2 - geo.bbDrop ** 2));
+        const bbY = this.groundY - this.mm(geo.adjustedBBHeight);
+
+        const stAngle = this.degToRad(geo.seatTubeAngle);
+        const seatTopX = bbX - this.mm(geo.seatTube) * Math.cos(stAngle);
+        const seatTopY = bbY - this.mm(geo.seatTube) * Math.sin(stAngle);
+
+        const htTopX = bbX + this.mm(geo.reach);
+        const htTopY = this.groundY - this.mm(geo.adjustedBBHeight + geo.adjustedStack);
+
+        return {
+            rearWheel: { x: rearWheelX, y: this.groundY - this.mm(geo.rearTyreRadius) },
+            frontWheel: { x: rearWheelX + this.mm(geo.wheelbase), y: this.groundY - this.mm(geo.frontTyreRadius) },
+            bb: { x: bbX, y: bbY },
+            seatTop: { x: seatTopX, y: seatTopY },
+            htTop: { x: htTopX, y: htTopY },
+            ground: this.groundY
+        };
+    }
+
+    /**
+     * Render bike using SVG paths (fallback)
+     */
+    renderBikeSVG(group, geo, model, modelData, color, label, offsetX) {
         const p = this.calculatePoints(geo, modelData, offsetX);
 
         const bikeGroup = document.createElementNS('http://www.w3.org/2000/svg', 'g');
         bikeGroup.setAttribute('opacity', '0.9');
 
-        // Draw in proper order for layering
         this.drawWheels(bikeGroup, p, color);
         this.drawOmniumFrame(bikeGroup, p, geo, color, model);
         this.drawComponents(bikeGroup, p, geo, color);
@@ -127,24 +212,80 @@ class BikeRenderer {
         return p;
     }
 
+    /**
+     * Calculate frame reference points for SVG rendering
+     */
+    calculatePoints(geo, modelData, offsetX = 0) {
+        const g = this.groundY;
+
+        const rearWheelX = this.baseX + offsetX;
+        const rearWheelY = g - this.mm(geo.rearTyreRadius);
+
+        const csHoriz = Math.sqrt(geo.chainstay ** 2 - geo.bbDrop ** 2);
+        const bbX = rearWheelX + this.mm(csHoriz);
+        const bbY = g - this.mm(geo.adjustedBBHeight);
+
+        const frontWheelX = rearWheelX + this.mm(geo.wheelbase);
+        const frontWheelY = g - this.mm(geo.frontTyreRadius);
+
+        const stAngle = this.degToRad(geo.seatTubeAngle);
+        const seatTopX = bbX - this.mm(geo.seatTube) * Math.cos(stAngle);
+        const seatTopY = bbY - this.mm(geo.seatTube) * Math.sin(stAngle);
+
+        const htTopX = bbX + this.mm(geo.reach);
+        const htTopY = g - this.mm(geo.adjustedBBHeight + geo.adjustedStack);
+
+        const htAngle = this.degToRad(geo.headTubeAngle);
+        const htBottomX = htTopX + this.mm(geo.headTubeLength) * Math.cos(htAngle);
+        const htBottomY = htTopY + this.mm(geo.headTubeLength) * Math.sin(htAngle);
+
+        const backboneEndX = htBottomX - this.mm(50);
+        const backboneEndY = bbY - this.mm(30);
+
+        const seatStayX = seatTopX + (bbX - seatTopX) * 0.4;
+        const seatStayY = seatTopY + (bbY - seatTopY) * 0.4;
+
+        const topTubeStartX = seatTopX + (bbX - seatTopX) * 0.05;
+        const topTubeStartY = seatTopY + (bbY - seatTopY) * 0.05;
+
+        const platformY = backboneEndY - this.mm(20);
+        const platformStartX = bbX + this.mm(geo.reach * 0.3);
+        const platformEndX = frontWheelX + this.mm(30);
+
+        return {
+            rearWheel: { x: rearWheelX, y: rearWheelY },
+            frontWheel: { x: frontWheelX, y: frontWheelY },
+            bb: { x: bbX, y: bbY },
+            seatTop: { x: seatTopX, y: seatTopY },
+            seatStay: { x: seatStayX, y: seatStayY },
+            topTubeStart: { x: topTubeStartX, y: topTubeStartY },
+            htTop: { x: htTopX, y: htTopY },
+            htBottom: { x: htBottomX, y: htBottomY },
+            backboneEnd: { x: backboneEndX, y: backboneEndY },
+            platform: { y: platformY, startX: platformStartX, endX: platformEndX },
+            ground: g,
+            rearTyreRadius: this.mm(geo.rearTyreRadius),
+            frontTyreRadius: this.mm(geo.frontTyreRadius),
+            rearRimRadius: this.mm(modelData.rearWheel / 2),
+            frontRimRadius: this.mm(modelData.frontWheel / 2)
+        };
+    }
+
+    // ============ SVG Drawing Methods ============
+
     drawWheels(group, p, color) {
         this.drawWheel(group, p.rearWheel.x, p.rearWheel.y, p.rearRimRadius, p.rearTyreRadius, color, '700c');
         this.drawWheel(group, p.frontWheel.x, p.frontWheel.y, p.frontRimRadius, p.frontTyreRadius, color, '20"');
     }
 
     drawWheel(group, cx, cy, rimR, tyreR, color, label) {
-        // Tyre
         const tyre = this.createCircle(cx, cy, tyreR, 'none', color, 4);
         tyre.setAttribute('opacity', '0.2');
         group.appendChild(tyre);
 
-        // Rim
         group.appendChild(this.createCircle(cx, cy, rimR, 'none', color, 2));
-
-        // Hub
         group.appendChild(this.createCircle(cx, cy, 5, color, 'none', 0, 0.6));
 
-        // Spokes
         for (let i = 0; i < 12; i++) {
             const angle = (i * Math.PI / 6);
             group.appendChild(this.createLine(
@@ -154,70 +295,34 @@ class BikeRenderer {
             ));
         }
 
-        // Label
         group.appendChild(this.createText(cx, cy + 3, label, color, 8, 'middle', 'bold'));
     }
 
-    /**
-     * Draw the Omnium frame - accurate to actual bike shape
-     */
     drawOmniumFrame(group, p, geo, color, model) {
-        // === REAR TRIANGLE ===
-
-        // Chainstays (BB to rear dropout)
+        // Rear triangle
         group.appendChild(this.createLine(p.bb.x, p.bb.y, p.rearWheel.x, p.rearWheel.y, color, 3));
-
-        // Seat tube (BB to seat tube top)
         group.appendChild(this.createLine(p.bb.x, p.bb.y, p.seatTop.x, p.seatTop.y, color, 3.5));
-
-        // Seat stays (seat tube junction to rear dropout)
         group.appendChild(this.createLine(p.seatStay.x, p.seatStay.y, p.rearWheel.x, p.rearWheel.y, color, 2.5));
 
-        // === MAIN FRAME (Omnium specific) ===
+        // Backbone
+        group.appendChild(this.createLine(p.bb.x, p.bb.y, p.backboneEnd.x, p.backboneEnd.y, color, 5));
 
-        // 1. BACKBONE - The horizontal tube from BB going forward
-        //    This is the distinctive Omnium feature - runs almost horizontal
-        group.appendChild(this.createLine(
-            p.bb.x, p.bb.y,
-            p.backboneEnd.x, p.backboneEnd.y,
-            color, 5
-        ));
+        // Down tube
+        group.appendChild(this.createLine(p.backboneEnd.x, p.backboneEnd.y, p.htBottom.x, p.htBottom.y, color, 3.5));
 
-        // 2. DOWN TUBE - Angles up from backbone to head tube bottom
-        group.appendChild(this.createLine(
-            p.downTubeStart.x, p.downTubeStart.y,
-            p.htBottom.x, p.htBottom.y,
-            color, 3.5
-        ));
+        // Top tube
+        group.appendChild(this.createLine(p.topTubeStart.x, p.topTubeStart.y, p.htTop.x, p.htTop.y, color, 3));
 
-        // 3. TOP TUBE - From seat tube to head tube top
-        group.appendChild(this.createLine(
-            p.topTubeStart.x, p.topTubeStart.y,
-            p.htTop.x, p.htTop.y,
-            color, 3
-        ));
+        // Head tube
+        group.appendChild(this.createLine(p.htTop.x, p.htTop.y, p.htBottom.x, p.htBottom.y, color, 6));
 
-        // 4. HEAD TUBE - Vertical(ish) tube at front
-        group.appendChild(this.createLine(
-            p.htTop.x, p.htTop.y,
-            p.htBottom.x, p.htBottom.y,
-            color, 6
-        ));
-
-        // 5. FORK - From head tube to front wheel
-        //    Omnium WiFi fork is fairly straight
-        group.appendChild(this.createLine(
-            p.htBottom.x, p.htBottom.y,
-            p.frontWheel.x, p.frontWheel.y,
-            color, 3
-        ));
+        // Fork
+        group.appendChild(this.createLine(p.htBottom.x, p.htBottom.y, p.frontWheel.x, p.frontWheel.y, color, 3));
 
         // BB shell
         group.appendChild(this.createCircle(p.bb.x, p.bb.y, 8, color, 'none', 0, 0.8));
 
-        // === CARGO PLATFORM ===
-        // The platform sits on top of the backbone and extends over front wheel
-
+        // Platform
         const platformHeight = 6;
         const platform = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
         platform.setAttribute('x', p.platform.startX);
@@ -229,31 +334,19 @@ class BikeRenderer {
         platform.setAttribute('rx', '2');
         group.appendChild(platform);
 
-        // Platform supports - vertical struts down to backbone/fork area
+        // Platform struts
         const numStruts = model === 'cargo' ? 4 : 3;
         const strutSpacing = (p.platform.endX - p.platform.startX) / (numStruts + 1);
 
         for (let i = 1; i <= numStruts; i++) {
             const strutX = p.platform.startX + strutSpacing * i;
-            // Struts go down toward the backbone or fork
-            let strutEndY;
-            if (strutX < p.htBottom.x) {
-                // Before head tube - struts go to backbone
-                strutEndY = p.backboneEnd.y + 5;
-            } else {
-                // After head tube - struts angle toward fork
-                const forkProgress = (strutX - p.htBottom.x) / (p.frontWheel.x - p.htBottom.x);
-                strutEndY = p.htBottom.y + (p.frontWheel.y - p.htBottom.y) * forkProgress * 0.4;
-            }
+            let strutEndY = strutX < p.htBottom.x ?
+                p.backboneEnd.y + 5 :
+                p.htBottom.y + (p.frontWheel.y - p.htBottom.y) * ((strutX - p.htBottom.x) / (p.frontWheel.x - p.htBottom.x)) * 0.4;
 
-            group.appendChild(this.createLine(
-                strutX, p.platform.y + platformHeight,
-                strutX, strutEndY,
-                color, 1.5, 0.5
-            ));
+            group.appendChild(this.createLine(strutX, p.platform.y + platformHeight, strutX, strutEndY, color, 1.5, 0.5));
         }
 
-        // Front rail of platform (connects to fork/steerer area)
         group.appendChild(this.createLine(
             p.platform.endX, p.platform.y + platformHeight,
             p.frontWheel.x, p.frontWheel.y - p.frontTyreRadius - 10,
@@ -270,7 +363,6 @@ class BikeRenderer {
 
         group.appendChild(this.createLine(p.seatTop.x, p.seatTop.y, saddleX, saddleY, color, 2.5));
 
-        // Saddle
         const saddle = document.createElementNS('http://www.w3.org/2000/svg', 'ellipse');
         saddle.setAttribute('cx', saddleX - 5);
         saddle.setAttribute('cy', saddleY - 3);
@@ -280,12 +372,11 @@ class BikeRenderer {
         saddle.setAttribute('opacity', '0.5');
         group.appendChild(saddle);
 
-        // Stem and handlebar
+        // Handlebar
         const stemEndX = p.htTop.x + 15;
         const stemEndY = p.htTop.y - 30;
         group.appendChild(this.createLine(p.htTop.x, p.htTop.y - 5, stemEndX, stemEndY, color, 2.5));
 
-        // Handlebar
         const hb = document.createElementNS('http://www.w3.org/2000/svg', 'path');
         hb.setAttribute('d', `M ${stemEndX - 18} ${stemEndY + 5} Q ${stemEndX} ${stemEndY - 10} ${stemEndX + 18} ${stemEndY + 5}`);
         hb.setAttribute('fill', 'none');
@@ -294,11 +385,10 @@ class BikeRenderer {
         hb.setAttribute('stroke-linecap', 'round');
         group.appendChild(hb);
 
-        // Cranks at 6 o'clock for ground clearance viz
+        // Cranks
         const crankLen = this.mm(geo.crankLength);
         group.appendChild(this.createLine(p.bb.x, p.bb.y, p.bb.x, p.bb.y + crankLen, color, 4));
 
-        // Pedal
         const pedal = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
         pedal.setAttribute('x', p.bb.x - 10);
         pedal.setAttribute('y', p.bb.y + crankLen - 3);
@@ -308,9 +398,10 @@ class BikeRenderer {
         pedal.setAttribute('rx', '2');
         group.appendChild(pedal);
 
-        // Left crank (up, faded)
         group.appendChild(this.createLine(p.bb.x, p.bb.y, p.bb.x, p.bb.y - crankLen, color, 4, 0.3));
     }
+
+    // ============ Measurement Drawing ============
 
     drawMeasurements(group, p, geo, color, label) {
         const isA = label.includes('A)');
@@ -326,13 +417,12 @@ class BikeRenderer {
         this.drawDimension(group, soX + xOff, this.groundY, soX + xOff, soY,
             `SO ${Math.round(geo.adjustedStandover)}`, color);
 
-        // Pedal clearance line
+        // Pedal clearance
         const pedalBottom = p.bb.y + this.mm(geo.crankLength);
         const clearLine = this.createLine(p.bb.x - 20, pedalBottom, p.bb.x + 20, pedalBottom, color, 1, 0.4);
         clearLine.setAttribute('stroke-dasharray', '3,2');
         group.appendChild(clearLine);
 
-        // Clearance value
         group.appendChild(this.createText(
             p.bb.x + xOff, (pedalBottom + this.groundY) / 2,
             `${Math.round(geo.pedalClearance)}mm`, color, 8, 'middle', 'bold'
@@ -356,7 +446,8 @@ class BikeRenderer {
         group.appendChild(this.createText(x, y, label, color, 11, 'middle', 'bold'));
     }
 
-    // Helper methods
+    // ============ Helper Methods ============
+
     createCircle(cx, cy, r, fill, stroke, strokeWidth, opacity = 1) {
         const c = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
         c.setAttribute('cx', cx);
@@ -396,5 +487,9 @@ class BikeRenderer {
 
     toggleMeasurements(show) {
         this.showMeasurements = show;
+    }
+
+    setUseImages(use) {
+        this.useImages = use;
     }
 }
